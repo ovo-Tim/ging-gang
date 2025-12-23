@@ -25,9 +25,15 @@ pub async fn sign_up(
         .await;
     let res = match user {
         Ok(user_id) => json!({"user_id": user_id,}),
-        Err(e) => json!({
-            "error": e.to_string(),
-        }),
+        Err(e) => {
+            let mut err_info = format!("Error Type: {}.", e.to_string());
+            if let Some(e) = e.as_db_error() {
+                err_info.push_str(&format!("\n DB error msg: {}", &e.to_string()));
+            }
+            json!({
+                "error": err_info,
+            })
+        }
     };
     Json(res)
 }

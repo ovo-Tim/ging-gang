@@ -1,0 +1,5 @@
+[db_config]
+conn_conf = "host=localhost dbname=test_db user=ggg"
+
+[embedding_model_config]
+api_url = "127.0.0.1:8080"

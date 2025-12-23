@@ -7,7 +7,10 @@ WITH inserted_user AS (
         gender
     )
     VALUES (
-        $1, -- nickname
+        $1,   -- nickname
+        NULL, -- description
+        NULL, -- birth_date
+        NULL  -- gender
     )
     RETURNING user_id
 )

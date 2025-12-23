@@ -4,6 +4,7 @@ use axum::{
 };
 use backend::apis;
 use backend::state;
+use backend::auth::Backend;
 use http::{Method, header};
 use std::sync::Arc;
 use tower::ServiceBuilder;
@@ -11,6 +12,7 @@ use tower_http::cors::{Any, CorsLayer};
 use tracing::Level;
 use tracing::info;
 use tracing_subscriber::{filter::EnvFilter, prelude::*};
+
 
 #[tokio::main]
 async fn main() {
@@ -33,11 +35,25 @@ async fn main() {
         .allow_methods(vec![Method::GET, Method::POST])
         .allow_headers(vec![header::CONTENT_TYPE]);
 
+    let session_store = tower_sessions::MemoryStore::default();
+    let session_layer = tower_sessions::SessionManagerLayer::new(session_store)
+        .with_secure(false)
+        .with_expiry(tower_sessions::Expiry::OnInactivity(time::Duration::days(7)));
+
+    let backend = Backend {
+        state: shared_state.clone(), 
+    };
+
+    let auth_layer = axum_login::AuthManagerLayerBuilder::new(backend, session_layer).build();
+
     let app = Router::new()
         .route("/", get(|| async { "Hello, Ging Gang!" }))
+        .route("/me", get(apis::get_me)) 
         .route("/signup", post(apis::sign_up))
+        .route("/login", post(apis::login))  
+        .route("/logout", post(apis::logout))
         .with_state(shared_state)
-        .layer(ServiceBuilder::new().layer(cors_layer));
+        .layer(ServiceBuilder::new().layer(cors_layer).layer(auth_layer));
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000")
         .await

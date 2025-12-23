@@ -1,4 +1,5 @@
 use crate::conf;
+use crate::auth::User;
 use tokio_postgres::{Error, NoTls};
 use tracing::{info, warn};
 
@@ -43,6 +44,50 @@ impl Db {
             .await?
             .get(0);
         Ok(user_id)
+    }
+    
+    pub async fn get_user_for_login(&self, email: &str) -> Result<Option<(User, String)>, Error> {
+        
+        let sql = "
+            SELECT b.user_id, b.nickname, l.email, l.password_hash
+            FROM user_base b
+            JOIN user_login l ON b.user_id = l.user_id
+            WHERE l.email = $1
+        ";
+        
+        let row = self.client.query_opt(sql, &[&email]).await?;
+
+        if let Some(row) = row {
+            let user = User {
+                id: row.get("user_id"),
+                nickname: row.get("nickname"),
+                email: row.get("email"),
+            };
+            let hash: String = row.get("password_hash");
+            Ok(Some((user, hash)))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub async fn get_user_by_id(&self, id: i32) -> Result<Option<User>, Error> {
+        let sql = "
+            SELECT b.user_id, b.nickname, l.email 
+            FROM user_base b
+            JOIN user_login l ON b.user_id = l.user_id
+            WHERE b.user_id = $1
+        ";
+        let row = self.client.query_opt(sql, &[&id]).await?;
+        
+        if let Some(row) = row {
+            Ok(Some(User {
+                id: row.get("user_id"),
+                nickname: row.get("nickname"),
+                email: row.get("email"),
+            }))
+        } else {
+            Ok(None)
+        }
     }
 }
 

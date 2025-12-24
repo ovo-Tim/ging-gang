@@ -97,21 +97,26 @@ impl Db {
 mod tests {
     use super::*;
     use crate::conf;
+    use std::sync::Once;
     use tracing::Level;
     use tracing_subscriber::{filter::EnvFilter, prelude::*};
 
-    // #[tokio::test]
-    // async fn test_setup() {
-    //     let filter = EnvFilter::builder()
-    //         .with_default_directive(Level::INFO.into())
-    //         .from_env_lossy();
-    //     tracing_subscriber::registry()
-    //         .with(tracing_subscriber::fmt::layer())
-    //         .with(filter)
-    //         .init();
-    // }
+    static INIT: Once = Once::new();
+
+    async fn test_setup() {
+        INIT.call_once(|| {
+            let filter = EnvFilter::builder()
+                .with_default_directive(Level::INFO.into())
+                .from_env_lossy();
+            tracing_subscriber::registry()
+                .with(tracing_subscriber::fmt::layer())
+                .with(filter)
+                .init();
+        });
+    }
 
     async fn init_test_db() -> Db {
+        test_setup().await;
         let conf = conf::DbConfig {
             conn_conf: "host=localhost dbname=test_db user=ggg".to_string(),
         };

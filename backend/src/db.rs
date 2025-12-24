@@ -1,11 +1,15 @@
-use crate::conf;
 use crate::auth::User;
+use crate::conf;
 use tokio_postgres::{Error, NoTls};
 use tracing::{info, warn};
 
 const DB_CHECK_SQL: &str = include_str!("sql/db_check.sql");
 const DB_INIT_SQL: &str = include_str!("sql/db_init.sql");
 const DB_CREATE_USER_SQL: &str = include_str!("sql/create_user.sql");
+const DB_GET_USER_FOR_LOGIN_SQL: &str = include_str!("sql/get_user_for_login.sql");
+const DB_GET_USER_BY_ID_SQL: &str = include_str!("sql/get_user_by_id.sql");
+const DB_CHECK_EXISTS_SQL: &str =
+    "SELECT EXISTS(SELECT user_login.user_id FROM user_login WHERE user_login.email = $1)";
 
 pub struct Db {
     client: tokio_postgres::Client,
@@ -45,17 +49,12 @@ impl Db {
             .get(0);
         Ok(user_id)
     }
-    
+
     pub async fn get_user_for_login(&self, email: &str) -> Result<Option<(User, String)>, Error> {
-        
-        let sql = "
-            SELECT b.user_id, b.nickname, l.email, l.password_hash
-            FROM user_base b
-            JOIN user_login l ON b.user_id = l.user_id
-            WHERE l.email = $1
-        ";
-        
-        let row = self.client.query_opt(sql, &[&email]).await?;
+        let row = self
+            .client
+            .query_opt(DB_GET_USER_FOR_LOGIN_SQL, &[&email])
+            .await?;
 
         if let Some(row) = row {
             let user = User {
@@ -71,14 +70,8 @@ impl Db {
     }
 
     pub async fn get_user_by_id(&self, id: i32) -> Result<Option<User>, Error> {
-        let sql = "
-            SELECT b.user_id, b.nickname, l.email 
-            FROM user_base b
-            JOIN user_login l ON b.user_id = l.user_id
-            WHERE b.user_id = $1
-        ";
-        let row = self.client.query_opt(sql, &[&id]).await?;
-        
+        let row = self.client.query_opt(DB_GET_USER_BY_ID_SQL, &[&id]).await?;
+
         if let Some(row) = row {
             Ok(Some(User {
                 id: row.get("user_id"),
@@ -89,6 +82,15 @@ impl Db {
             Ok(None)
         }
     }
+
+    pub async fn check_exists(&self, email: &str) -> Result<bool, Error> {
+        let exists: bool = self
+            .client
+            .query_one(DB_CHECK_EXISTS_SQL, &[&email])
+            .await?
+            .get(0);
+        Ok(exists)
+    }
 }
 
 #[cfg(test)]
@@ -97,19 +99,77 @@ mod tests {
     use crate::conf;
     use tracing::Level;
     use tracing_subscriber::{filter::EnvFilter, prelude::*};
-    #[tokio::test]
-    async fn test_db() {
-        let filter = EnvFilter::builder()
-            .with_default_directive(Level::INFO.into())
-            .from_env_lossy();
-        tracing_subscriber::registry()
-            .with(tracing_subscriber::fmt::layer())
-            .with(filter)
-            .init();
+
+    // #[tokio::test]
+    // async fn test_setup() {
+    //     let filter = EnvFilter::builder()
+    //         .with_default_directive(Level::INFO.into())
+    //         .from_env_lossy();
+    //     tracing_subscriber::registry()
+    //         .with(tracing_subscriber::fmt::layer())
+    //         .with(filter)
+    //         .init();
+    // }
+
+    async fn init_test_db() -> Db {
         let conf = conf::DbConfig {
             conn_conf: "host=localhost dbname=test_db user=ggg".to_string(),
         };
         let db = Db::new(&conf).await.unwrap();
         db.init().await.unwrap();
+        db
+    }
+    #[tokio::test]
+    async fn test_init_db() {
+        init_test_db().await;
+    }
+
+    async fn create_dummy_user(db: &Db) {
+        if db.check_exists("dummy@example.com").await.unwrap() {
+            return;
+        }
+        db.create_user("dummy@example.com", "password_hash123", "dummy")
+            .await
+            .unwrap();
+    }
+    #[tokio::test]
+    async fn test_create_dummy_user() {
+        let db = init_test_db().await;
+        create_dummy_user(&db).await;
+    }
+
+    #[tokio::test]
+    async fn test_get_user_by_id() {
+        let db = init_test_db().await;
+        create_dummy_user(&db).await;
+        let user_id = db
+            .get_user_for_login("dummy@example.com")
+            .await
+            .unwrap()
+            .unwrap()
+            .0
+            .id;
+        let user = db.get_user_by_id(user_id).await.unwrap().unwrap();
+        assert_eq!(user.id, user_id);
+    }
+
+    #[tokio::test]
+    async fn test_get_password_hash() {
+        let db = init_test_db().await;
+        create_dummy_user(&db).await;
+        let password_hash = db
+            .get_user_for_login("dummy@example.com")
+            .await
+            .unwrap()
+            .unwrap()
+            .1;
+        assert_eq!(password_hash, "password_hash123");
+    }
+
+    #[tokio::test]
+    async fn test_get_user_by_id_not_found() {
+        let db = init_test_db().await;
+        let user = db.get_user_by_id(999).await.unwrap();
+        assert!(user.is_none());
     }
 }

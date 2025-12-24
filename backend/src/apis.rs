@@ -1,5 +1,5 @@
-use crate::auth::{Backend, Credentials};
 use crate::state;
+use crate::state::{Backend, Credentials};
 use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
 use axum_login::AuthSession;
 use serde::Deserialize;
@@ -29,7 +29,7 @@ pub async fn sign_up(
         Ok(user_id) => json!({"user_id": user_id,}),
         Err(e) => {
             let mut err_info = format!("Error Type: {}.", e.to_string());
-            if let Some(e) = e.as_db_error(){
+            if let Some(e) = e.as_db_error() {
                 err_info.push_str(&format!("\n DB error msg: {}", &e.to_string()));
             }
             json!({
@@ -50,7 +50,6 @@ pub async fn login(
     mut auth_session: AuthSession<Backend>,
     Json(req): Json<LoginRequest>,
 ) -> impl IntoResponse {
-
     let creds = Credentials {
         email: req.email,
         password: req.password,

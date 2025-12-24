@@ -4,7 +4,7 @@ use axum::{
 };
 use backend::apis;
 use backend::state;
-use backend::auth::Backend;
+use backend::state::Backend;
 use http::{Method, header};
 use std::sync::Arc;
 use tower::ServiceBuilder;
@@ -13,9 +13,9 @@ use tracing::Level;
 use tracing::info;
 use tracing_subscriber::{filter::EnvFilter, prelude::*};
 
-
 #[tokio::main]
 async fn main() {
+    // Set up logging
     let filter = EnvFilter::builder()
         .with_default_directive(Level::INFO.into())
         .from_env_lossy();
@@ -24,11 +24,15 @@ async fn main() {
         .with(filter)
         .init();
 
-    let shared_state = Arc::new(
+    // Set up states
+    let backend_state = Arc::new(
         state::State::new()
             .await
             .expect("Error occurred while initializing state"),
     );
+    let backend = Backend {
+        state: backend_state,
+    };
 
     let cors_layer = CorsLayer::new()
         .allow_origin(Any) // Open access to selected route
@@ -38,21 +42,20 @@ async fn main() {
     let session_store = tower_sessions::MemoryStore::default();
     let session_layer = tower_sessions::SessionManagerLayer::new(session_store)
         .with_secure(false)
-        .with_expiry(tower_sessions::Expiry::OnInactivity(time::Duration::days(7)));
+        .with_expiry(tower_sessions::Expiry::OnInactivity(time::Duration::days(
+            7,
+        )));
 
-    let backend = Backend {
-        state: shared_state.clone(), 
-    };
-
-    let auth_layer = axum_login::AuthManagerLayerBuilder::new(backend, session_layer).build();
+    let auth_layer =
+        axum_login::AuthManagerLayerBuilder::new(backend.clone(), session_layer).build();
 
     let app = Router::new()
         .route("/", get(|| async { "Hello, Ging Gang!" }))
-        .route("/me", get(apis::get_me)) 
+        .route("/me", get(apis::get_me))
         .route("/signup", post(apis::sign_up))
-        .route("/login", post(apis::login))  
+        .route("/login", post(apis::login))
         .route("/logout", post(apis::logout))
-        .with_state(shared_state)
+        .with_state(Arc::clone(&backend.state))
         .layer(ServiceBuilder::new().layer(cors_layer).layer(auth_layer));
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000")

@@ -1,5 +1,6 @@
 use crate::state;
 use crate::state::{Backend, Credentials};
+use crate::traits::db_traits::DBTraits;
 use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
 use axum_login::AuthSession;
 use serde::Deserialize;

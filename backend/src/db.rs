@@ -1,5 +1,6 @@
 use crate::auth::User;
 use crate::conf;
+use crate::traits::db_traits::DBTraits;
 use tokio_postgres::{Error, NoTls};
 use tracing::{info, warn};
 
@@ -15,8 +16,8 @@ pub struct Db {
     client: tokio_postgres::Client,
 }
 
-impl Db {
-    pub async fn new(conf: &conf::DbConfig) -> Result<Self, Error> {
+impl DBTraits for Db {
+    async fn new(conf: &conf::DbConfig) -> Result<Self, Error> {
         let (client, conn) = tokio_postgres::connect(&conf.conn_conf, NoTls).await?;
         tokio::spawn(async move {
             if let Err(e) = conn.await {
@@ -25,7 +26,7 @@ impl Db {
         });
         Ok(Self { client })
     }
-    pub async fn init(&self) -> Result<(), Error> {
+    async fn init(&self) -> Result<(), Error> {
         let is_ready: bool = self.client.query_one(DB_CHECK_SQL, &[]).await?.get(0);
         if is_ready {
             info!("database already initialized");
@@ -36,12 +37,7 @@ impl Db {
         info!("database initialized");
         Ok(())
     }
-    pub async fn create_user(
-        &self,
-        email: &str,
-        password: &str,
-        nickname: &str,
-    ) -> Result<i32, Error> {
+    async fn create_user(&self, email: &str, password: &str, nickname: &str) -> Result<i32, Error> {
         let user_id: i32 = self
             .client
             .query_one(DB_CREATE_USER_SQL, &[&nickname, &email, &password])
@@ -50,7 +46,7 @@ impl Db {
         Ok(user_id)
     }
 
-    pub async fn get_user_for_login(&self, email: &str) -> Result<Option<(User, String)>, Error> {
+    async fn get_user_for_login(&self, email: &str) -> Result<Option<(User, String)>, Error> {
         let row = self
             .client
             .query_opt(DB_GET_USER_FOR_LOGIN_SQL, &[&email])
@@ -69,7 +65,7 @@ impl Db {
         }
     }
 
-    pub async fn get_user_by_id(&self, id: i32) -> Result<Option<User>, Error> {
+    async fn get_user_by_id(&self, id: i32) -> Result<Option<User>, Error> {
         let row = self.client.query_opt(DB_GET_USER_BY_ID_SQL, &[&id]).await?;
 
         if let Some(row) = row {
@@ -83,7 +79,7 @@ impl Db {
         }
     }
 
-    pub async fn check_exists(&self, email: &str) -> Result<bool, Error> {
+    async fn check_exists(&self, email: &str) -> Result<bool, Error> {
         let exists: bool = self
             .client
             .query_one(DB_CHECK_EXISTS_SQL, &[&email])
@@ -97,6 +93,7 @@ impl Db {
 mod tests {
     use super::*;
     use crate::conf;
+    use crate::traits::db_traits::DBTraits;
     use std::sync::Once;
     use tracing::Level;
     use tracing_subscriber::{filter::EnvFilter, prelude::*};

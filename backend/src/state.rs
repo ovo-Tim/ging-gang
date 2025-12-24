@@ -1,6 +1,7 @@
 use crate::auth::User;
 use crate::conf::Config;
 use crate::db::Db;
+use crate::traits::db_traits::DBTraits;
 use axum_login::{AuthnBackend, UserId};
 use std::sync::Arc;
 use tokio_postgres::Error;

@@ -2,6 +2,7 @@ use crate::conf::SessionDbConfig;
 use async_trait::async_trait;
 use std::error::Error;
 use std::sync::Arc;
+use time::OffsetDateTime;
 use tokio_postgres::{Error as PgError, NoTls};
 use tower_sessions_core::{
     SessionStore,
@@ -81,6 +82,10 @@ impl PgSessionStore {
             }
         }
     }
+
+    fn convert_expiry_date(&self, expiry_date: OffsetDateTime) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::<chrono::Utc>::from_timestamp(expiry_date.unix_timestamp(), 0).unwrap()
+    }
 }
 
 #[async_trait]
@@ -109,7 +114,7 @@ impl SessionStore for PgSessionStore {
                     CREATE_SESSION_SQL,
                     &[
                         &id_str,
-                        &record.expiry_date.unix_timestamp(),
+                        &self.convert_expiry_date(record.expiry_date),
                         &rmp_serde::to_vec(&record).unwrap(),
                     ],
                 )
@@ -138,12 +143,15 @@ impl SessionStore for PgSessionStore {
                 UPDATE_SESSION_SQL,
                 &[
                     &record.id.to_string(),
-                    &record.expiry_date.unix_timestamp(),
+                    &self.convert_expiry_date(record.expiry_date),
                     &rmp_serde::to_vec(&record).unwrap(),
                 ],
             )
             .await
-            .map_err(|e| session_store::Error::Backend(e.to_string()))?;
+            .map_err(|e| {
+                tracing::error!("Error updating session: {}", e);
+                session_store::Error::Backend(e.to_string())
+            })?;
 
         Ok(())
     }

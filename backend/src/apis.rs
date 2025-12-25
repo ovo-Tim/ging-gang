@@ -6,6 +6,7 @@ use axum_login::AuthSession;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use tracing::warn;
 
 #[derive(Deserialize)]
 pub struct CreateUser {
@@ -98,6 +99,41 @@ pub async fn logout(mut auth_session: AuthSession<Backend>) -> impl IntoResponse
     // This clears the session data and instructs the client to delete the session cookie.
     auth_session.logout().await.ok();
     (StatusCode::OK, Json(json!({ "msg": "Logout success" })))
+}
+
+pub async fn get_chat(
+    State(state): State<Arc<state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<Value>,
+) -> impl IntoResponse {
+    if auth_session.user.is_none() {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"error": "Not logged in"})),
+        )
+            .into_response();
+    }
+    let prompt = match req["prompt"].as_str() {
+        Some(p) => p,
+        None => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error": "Field 'prompt' is missing"})),
+            )
+                .into_response();
+        }
+    };
+    match state.llm.get_chat(prompt).await {
+        Ok(resp) => Json(json!({"resp": resp})).into_response(),
+        Err(e) => {
+            warn!("Error occurred in get_chat: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": e.to_string()})),
+            )
+                .into_response()
+        }
+    }
 }
 
 pub async fn get_me(auth_session: AuthSession<Backend>) -> impl IntoResponse {

@@ -3,6 +3,8 @@ pub mod auth;
 pub mod conf;
 pub mod db;
 pub mod embedding;
+pub mod llm;
 pub mod pg_session_store;
+pub mod router;
 pub mod state;
 pub mod traits;

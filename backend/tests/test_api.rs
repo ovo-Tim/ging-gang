@@ -4,47 +4,63 @@ mod tests {
         Router,
         body::Body,
         http::{self, Request, StatusCode},
-        routing::{get, post},
     };
-    use backend::state::Backend;
-    use backend::{apis, state};
-    use http_body_util::BodyExt; // for collect().await.to_bytes()
+    use backend::router; // Import router module
+    use backend::state;
+    use http::HeaderValue;
+    use http_body_util::BodyExt;
+    use serde_json::json; // for collect().await.to_bytes()
     use std::sync::Arc;
-    use tower::ServiceExt; // for oneshot // Assuming your logic is in a crate named 'backend'
+    use tower::ServiceExt; // for oneshot
     use tracing::Level;
-    use tracing::error;
     use tracing_subscriber::{filter::EnvFilter, prelude::*};
 
-    // Helper to build the app specifically for testing
+    /// Helper to build the app specifically for testing using router::init
     async fn setup_test_app() -> Router {
+        // Initialize logging
         let filter = EnvFilter::builder()
-            .with_default_directive(Level::DEBUG.into())
+            .with_default_directive(Level::INFO.into())
             .from_env_lossy();
-        tracing_subscriber::registry()
+        let _ = tracing_subscriber::registry()
             .with(tracing_subscriber::fmt::layer())
             .with(filter)
-            .init();
+            .try_init();
 
-        // Initialize state as you do in main.rs
+        // Initialize State
         let backend_state = Arc::new(state::State::new().await.expect("Failed to init state"));
 
-        let backend = Backend {
-            state: backend_state.clone(),
+        let backend = state::Backend {
+            state: backend_state,
         };
 
-        // For tests, you can use a MemoryStore instead of PgSessionStore
-        // to avoid needing a live database for every test run.
-        let session_store = tower_sessions::MemoryStore::default();
-        let session_layer =
-            tower_sessions::SessionManagerLayer::new(session_store).with_secure(false);
+        // Call router::init directly, which handles all routes, Session, and Auth layers
+        router::init(&backend).await
+    }
 
-        let auth_layer = axum_login::AuthManagerLayerBuilder::new(backend, session_layer).build();
+    async fn login(app: &Router, login_payload: serde_json::Value) -> HeaderValue {
+        let login_req = Request::builder()
+            .method(http::Method::POST)
+            .uri("/login")
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .body(Body::from(serde_json::to_vec(&login_payload).unwrap()))
+            .unwrap();
+        let login_res = app.clone().oneshot(login_req).await.unwrap();
 
-        Router::new()
-            .route("/login", post(apis::login))
-            .route("/me", get(apis::get_me))
-            .with_state(backend_state)
-            .layer(auth_layer)
+        let status = login_res.status();
+        if status != StatusCode::OK {
+            let body_bytes = login_res.into_body().collect().await.unwrap().to_bytes();
+            let body_str = String::from_utf8_lossy(&body_bytes);
+            panic!(
+                "Login request failed with status {}. Body: {}",
+                status, body_str
+            );
+        }
+
+        login_res
+            .headers()
+            .get(http::header::SET_COOKIE)
+            .expect("Login succeeded but 'Set-Cookie' header was missing")
+            .clone()
     }
 
     #[tokio::test]
@@ -57,28 +73,7 @@ mod tests {
             "password": "password_hash123"
         });
 
-        let login_req = Request::builder()
-            .method(http::Method::POST)
-            .uri("/login")
-            .header(http::header::CONTENT_TYPE, "application/json")
-            .body(Body::from(serde_json::to_vec(&login_payload).unwrap()))
-            .unwrap();
-
-        // Use clone() so we can use the app again for the next request
-        let login_res = app.clone().oneshot(login_req).await.unwrap();
-
-        if login_res.status() != StatusCode::OK {
-            let status = login_res.status();
-            error!("Login failed with status: {:?}", status);
-            panic!("Login failed with status: {:?}", status);
-        }
-
-        // Extract the session cookie
-        let cookie = login_res
-            .headers()
-            .get(http::header::SET_COOKIE)
-            .expect("No Set-Cookie header found")
-            .clone();
+        let cookie = login(&app, login_payload).await;
 
         // --- STEP 2: GET ME (Authenticated) ---
         let me_req = Request::builder()
@@ -111,5 +106,42 @@ mod tests {
 
         let anon_res = app.oneshot(anon_req).await.unwrap();
         assert_eq!(anon_res.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn test_llm_flow() {
+        let app = setup_test_app().await;
+
+        // --- STEP 1: LOGIN ---
+        let login_payload = serde_json::json!({
+            "email": "dummy@example.com",
+            "password": "password_hash123"
+        });
+
+        let cookie = login(&app, login_payload).await;
+
+        let payload = serde_json::json!({ "prompt": "你好" });
+        let body = Body::from(serde_json::to_vec(&payload).unwrap());
+
+        // --- STEP 2: CALL LLM ---
+        let llm_req = Request::builder()
+            .method(http::Method::POST)
+            .uri("/chat")
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .header(http::header::COOKIE, cookie)
+            .body(body)
+            .unwrap();
+
+        let llm_res = app.clone().oneshot(llm_req).await.unwrap();
+        let status = llm_res.status();
+
+        let body_bytes = llm_res.into_body().collect().await.unwrap().to_bytes();
+        let body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap_or_default();
+
+        if status != StatusCode::OK {
+            tracing::error!("LLM call failed with status {}: {:?}", status, body);
+            panic!("LLM call failed with status {}. Body: {:?}", status, body);
+        }
+        tracing::info!("LLM call succeeded with status {}: {:?}", status, body);
     }
 }

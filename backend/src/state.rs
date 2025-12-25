@@ -1,6 +1,7 @@
 use crate::auth::User;
 use crate::conf::Config;
 use crate::db::Db;
+use crate::llm::Llm;
 use crate::pg_session_store::PgSessionStore;
 use crate::traits::db_traits::DBTraits;
 use axum_login::{AuthnBackend, UserId};
@@ -11,6 +12,7 @@ pub struct State {
     pub config: Config,
     pub db: Db,
     pub session_store: PgSessionStore,
+    pub llm: Llm,
 }
 
 impl State {
@@ -19,10 +21,12 @@ impl State {
         let db = Db::new(&conf.db_config).await?;
         db.init().await?;
         let session_store = PgSessionStore::new(&conf.session_db_config).await?;
+        let llm = Llm::new(conf.llms_config.clone());
         Ok(Self {
             config: conf,
             db,
             session_store,
+            llm,
         })
     }
 }

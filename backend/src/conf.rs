@@ -13,6 +13,18 @@ pub struct SessionDbConfig {
 }
 
 #[derive(Debug, Deserialize, Clone)]
+pub struct LlmConf {
+    pub name: String,
+    pub api_url: String,
+    pub api_key: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct LlmsConfig {
+    pub llms: Vec<LlmConf>,
+}
+
+#[derive(Debug, Deserialize, Clone)]
 pub struct EmbeddingModelConfig {
     pub api_url: String,
     pub api_key: Option<String>,
@@ -24,6 +36,7 @@ pub struct Config {
     pub db_config: DbConfig,
     pub session_db_config: SessionDbConfig,
     pub embedding_model_config: EmbeddingModelConfig,
+    pub llms_config: LlmsConfig,
 }
 
 impl Config {

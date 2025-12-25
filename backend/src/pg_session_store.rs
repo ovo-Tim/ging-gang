@@ -6,7 +6,7 @@ use tokio_postgres::{Error as PgError, NoTls};
 use tower_sessions_core::{
     SessionStore,
     session::{Id, Record},
-    session_store,
+    session_store::{self, ExpiredDeletion},
 };
 
 const DEFAULT_CLEANUP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3600);
@@ -70,22 +70,28 @@ impl PgSessionStore {
         self.client.batch_execute(INIT_DB_SQL).await
     }
 
-    /// Removes all sessions where the expiry date is in the past.
-    pub async fn cleanup(&self) -> Result<u64, PgError> {
-        let client = self.client.as_ref();
-        client.execute(CLEANUP_SQL, &[]).await
-    }
-
     /// Periodically cleans up expired sessions.
     pub async fn continuously_cleanup(&self, interval: std::time::Duration) {
         let mut ticker = tokio::time::interval(interval);
 
         loop {
             ticker.tick().await;
-            if let Err(e) = self.cleanup().await {
+            if let Err(e) = self.delete_expired().await {
                 eprintln!("Error during session cleanup: {}", e);
             }
         }
+    }
+}
+
+#[async_trait]
+impl ExpiredDeletion for PgSessionStore {
+    async fn delete_expired(&self) -> session_store::Result<()> {
+        let client = self.client.as_ref();
+        client
+            .execute(CLEANUP_SQL, &[])
+            .await
+            .map(|_| ())
+            .map_err(|e| session_store::Error::Backend(e.to_string()))
     }
 }
 

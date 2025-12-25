@@ -19,3 +19,11 @@ http = "1.4.0"
 axum-login = "0.18.0"
 tower-sessions = "0.14.0"
 time = "0.3.44"
+async-trait = "0.1.89"
+tower-sessions-core = "0.14.0"
+rmp-serde = "1.3.1"
+
+[dev-dependencies]
+tower = { version = "0.5.2", features = ["util"] }
+http-body-util = "0.1"
+mime = "0.3"

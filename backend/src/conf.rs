@@ -8,6 +8,11 @@ pub struct DbConfig {
 }
 
 #[derive(Debug, Deserialize, Clone)]
+pub struct SessionDbConfig {
+    pub conn_conf: String,
+}
+
+#[derive(Debug, Deserialize, Clone)]
 pub struct EmbeddingModelConfig {
     pub api_url: String,
     pub api_key: Option<String>,
@@ -17,6 +22,7 @@ pub struct EmbeddingModelConfig {
 #[derive(Debug, Deserialize, Clone)]
 pub struct Config {
     pub db_config: DbConfig,
+    pub session_db_config: SessionDbConfig,
     pub embedding_model_config: EmbeddingModelConfig,
 }
 

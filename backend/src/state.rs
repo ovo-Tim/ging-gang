@@ -1,22 +1,29 @@
 use crate::auth::User;
 use crate::conf::Config;
 use crate::db::Db;
+use crate::pg_session_store::PgSessionStore;
 use crate::traits::db_traits::DBTraits;
 use axum_login::{AuthnBackend, UserId};
+use std::error::Error;
 use std::sync::Arc;
-use tokio_postgres::Error;
 
 pub struct State {
     pub config: Config,
     pub db: Db,
+    pub session_store: PgSessionStore,
 }
 
 impl State {
-    pub async fn new() -> Result<Self, Error> {
+    pub async fn new() -> Result<Self, Box<dyn Error>> {
         let conf = Config::new().unwrap();
         let db = Db::new(&conf.db_config).await?;
         db.init().await?;
-        Ok(Self { config: conf, db })
+        let session_store = PgSessionStore::new(&conf.session_db_config).await?;
+        Ok(Self {
+            config: conf,
+            db,
+            session_store,
+        })
     }
 }
 

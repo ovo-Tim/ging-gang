@@ -3,6 +3,7 @@ use axum::{
     routing::{get, post},
 };
 use backend::apis;
+use backend::pg_session_store::PgSessionStore;
 use backend::state;
 use backend::state::Backend;
 use http::{Method, header};
@@ -34,18 +35,21 @@ async fn main() {
         state: backend_state,
     };
 
+    // Set up CORS layer
     let cors_layer = CorsLayer::new()
         .allow_origin(Any) // Open access to selected route
         .allow_methods(vec![Method::GET, Method::POST])
         .allow_headers(vec![header::CONTENT_TYPE]);
 
-    let session_store = tower_sessions::MemoryStore::default();
+    // Set up session layer
+    let session_store = PgSessionStore::new(&backend.state.config.session_db_config)
+        .await
+        .expect("Error occurred while initializing session store");
     let session_layer = tower_sessions::SessionManagerLayer::new(session_store)
         .with_secure(false)
         .with_expiry(tower_sessions::Expiry::OnInactivity(time::Duration::days(
             7,
         )));
-
     let auth_layer =
         axum_login::AuthManagerLayerBuilder::new(backend.clone(), session_layer).build();
 

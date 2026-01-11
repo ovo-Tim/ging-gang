@@ -26,7 +26,9 @@ WITH checklist AS (
              'user_main_vector',
              'user_other_vector',
              'user_avatar_data'
-         )) = 7
+             'private_chat_messages'
+             'chat_message_images'
+         )) = 9
 
     UNION ALL
 
@@ -60,6 +62,29 @@ WITH checklist AS (
         AND column_name = 'personality_vector'
         AND udt_name = 'vector'
     )
+    UNION ALL
+    -- Check private_chat_messages.content
+    SELECT 'Col: private_chat_messages.content NOT NULL', EXISTS(
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'private_chat_messages' AND column_name = 'content' AND is_nullable = 'NO'
+    )
+    UNION ALL
+    -- Check chat_message_images.image_data (Must be bytea and NOT NULL)
+    SELECT 'Col: chat_message_images.image_data BYTEA NOT NULL', EXISTS(
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'chat_message_images' 
+        AND column_name = 'image_data' 
+        AND is_nullable = 'NO'
+        AND udt_name = 'bytea'
+    )
+    UNION ALL
+    -- Check chat_message_images.mime_type
+    SELECT 'Col: chat_message_images.mime_type NOT NULL', EXISTS(
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'chat_message_images' 
+        AND column_name = 'mime_type' 
+        AND is_nullable = 'NO'
+    )
 
     UNION ALL
 
@@ -80,6 +105,30 @@ WITH checklist AS (
         WHERE table_name = 'user_avatar_data'
         AND constraint_name = 'chk_avatar_data_mime_type'
         AND constraint_type = 'CHECK'
+    )
+    UNION ALL
+     -- Check 'chk_sender_receiver_diff' in private_chat_messages
+    SELECT 'Constraint: chk_sender_receiver_diff exists', EXISTS(
+        SELECT 1 FROM information_schema.table_constraints
+        WHERE table_name = 'private_chat_messages'
+        AND constraint_name = 'chk_sender_receiver_diff'
+        AND constraint_type = 'CHECK'
+    )
+    
+    UNION ALL
+    ----------------------------------------------------------------
+    -- 5. Check Indexes (Crucial for Chat Performance)
+    ----------------------------------------------------------------
+    -- Check main chat index
+    SELECT 'Index: idx_chat_sender_receiver exists', EXISTS(
+        SELECT 1 FROM pg_indexes
+        WHERE tablename = 'private_chat_messages' AND indexname = 'idx_chat_sender_receiver'
+    )
+    UNION ALL
+    -- Check unread index
+    SELECT 'Index: idx_chat_unread exists', EXISTS(
+        SELECT 1 FROM pg_indexes
+        WHERE tablename = 'private_chat_messages' AND indexname = 'idx_chat_unread'
     )
 )
 -- Aggregate results: If any check failed (false), the final result is false

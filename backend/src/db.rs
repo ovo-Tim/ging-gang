@@ -1,4 +1,4 @@
-use crate::auth::User;
+use crate::auth::{User, ChatMessage};
 use crate::conf;
 use crate::traits::db_traits::DBTraits;
 use tokio_postgres::{Error, NoTls};
@@ -11,6 +11,16 @@ const DB_GET_USER_FOR_LOGIN_SQL: &str = include_str!("sql/get_user_for_login.sql
 const DB_GET_USER_BY_ID_SQL: &str = include_str!("sql/get_user_by_id.sql");
 const DB_CHECK_EXISTS_SQL: &str =
     "SELECT EXISTS(SELECT user_login.user_id FROM user_login WHERE user_login.email = $1)";
+const DB_CREATE_TEXT_MSG_SQL: &str = include_str!("sql/create_text_message.sql");
+const DB_CREATE_IMAGE_MSG_SQL: &str = include_str!("sql/create_image_message.sql");
+const DB_GET_CHAT_HISTORY_SQL: &str = include_str!("sql/get_chat_history.sql");
+const DB_GET_CHAT_IMAGE_SQL: &str = include_str!("sql/get_chat_image.sql");
+const DB_CHECK_FRIEND_SQL: &str = include_str!("sql/check_friend.sql");
+const SQL_ADD_FRIEND: &str = "
+    INSERT INTO user_friends (user_a_id, user_b_id, status)
+    VALUES ($1, $2, 'Friends')
+    ON CONFLICT (user_a_id, user_b_id) DO NOTHING
+";
 
 pub struct Db {
     client: tokio_postgres::Client,
@@ -87,6 +97,110 @@ impl DBTraits for Db {
             .get(0);
         Ok(exists)
     }
+
+    async fn create_text_message(
+        &self,
+        sender_id: i32,
+        receiver_id: i32,
+        content: &str,
+    ) -> Result<i64, Error> {
+        let row = self
+            .client
+            .query_one(DB_CREATE_TEXT_MSG_SQL, &[&sender_id, &receiver_id, &content])
+            .await?;
+        Ok(row.get("message_id"))
+    }
+
+    async fn create_image_message(
+        &self,
+        sender_id: i32,
+        receiver_id: i32,
+        image_data: &[u8],
+        mime_type: &str,
+    ) -> Result<i64, Error> {
+        let row = self
+            .client
+            .query_one(
+                DB_CREATE_IMAGE_MSG_SQL,
+                &[&sender_id, &receiver_id, &image_data, &mime_type],
+            )
+            .await?;
+
+        let msg_id: i64 = row.get("message_id");
+        Ok(msg_id)
+    }
+
+    async fn get_chat_history(
+        &self,
+        user_a: i32,
+        user_b: i32,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<ChatMessage>, Error> {
+        let rows = self
+            .client
+            .query(DB_GET_CHAT_HISTORY_SQL, &[&user_a, &user_b, &limit, &offset])
+            .await?;
+
+        let messages = rows
+            .iter()
+            .map(|row| ChatMessage {
+                message_id: row.get("message_id"),
+                sender_id: row.get("sender_id"),
+                receiver_id: row.get("receiver_id"),
+                content: row.get("content"),
+                message_type: row.get("message_type"),
+                created_at: row.get("created_at"),
+                is_read: row.get("is_read"),
+            })
+            .collect();
+        
+        Ok(messages)
+    }
+
+    async fn check_is_friend(&self, user_id_1: i32, user_id_2: i32) -> Result<bool, Error> {
+        let (id_a, id_b) = if user_id_1 < user_id_2 {
+            (user_id_1, user_id_2)
+        } else {
+            (user_id_2, user_id_1)
+        };
+
+        let row = self
+            .client
+            .query_opt(DB_CHECK_FRIEND_SQL, &[&id_a, &id_b])
+            .await?;
+
+        Ok(row.is_some())
+    }
+
+    async fn get_chat_image(&self, message_id: i64, request_user_id: i32) -> Result<Option<(Vec<u8>, String)>, Error> {
+        let row = self
+            .client
+            .query_opt(DB_GET_CHAT_IMAGE_SQL, &[&message_id, &request_user_id])
+            .await?;
+
+        if let Some(row) = row {
+            let data: Vec<u8> = row.get("image_data");
+            let mime: String = row.get("mime_type");
+            Ok(Some((data, mime)))
+        } else {
+            Ok(None)
+        }
+    }
+
+    async fn add_friend(&self, user_a: i32, user_b: i32) -> Result<(), Error> {
+        let (id_min, id_max) = if user_a < user_b {
+            (user_a, user_b)
+        } else {
+            (user_b, user_a)
+        };
+
+        self.client
+            .execute(SQL_ADD_FRIEND, &[&id_min, &id_max])
+            .await?;
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -134,6 +248,14 @@ mod tests {
             .await
             .unwrap();
     }
+    async fn helper_create_unique_user(db: &Db, email: &str, nickname: &str) -> i32 {
+        if let Ok(Some((user, _))) = db.get_user_for_login(email).await {
+            return user.id;
+        }
+        db.create_user(email, "pass123", nickname)
+            .await
+            .expect("Failed to create test user")
+    }
     #[tokio::test]
     async fn test_create_dummy_user() {
         let db = init_test_db().await;
@@ -174,4 +296,91 @@ mod tests {
         let user = db.get_user_by_id(999).await.unwrap();
         assert!(user.is_none());
     }
-}
+
+    #[tokio::test]
+    async fn test_chat_text_flow() {
+        let db = init_test_db().await;
+
+        let u1 = helper_create_unique_user(&db, "alice@chat.com", "Alice").await;
+        let u2 = helper_create_unique_user(&db, "bob@chat.com", "Bob").await;
+
+        let msg1_content = "Hello Bob!";
+        let msg1_id = db
+            .create_text_message(u1, u2, msg1_content)
+            .await
+            .expect("Failed to send text message");
+
+        let msg2_content = "Hi Alice, long time no see.";
+        let msg2_id = db
+            .create_text_message(u2, u1, msg2_content)
+            .await
+            .expect("Failed to reply text message");
+
+        let history = db
+            .get_chat_history(u1, u2, 10, 0)
+            .await
+            .expect("Failed to get history");
+
+        assert!(history.len() >= 2);
+
+        let found_msg2 = history.iter().find(|m| m.message_id == msg2_id).unwrap();
+        assert_eq!(found_msg2.content, msg2_content);
+        assert_eq!(found_msg2.sender_id, u2);
+        assert_eq!(found_msg2.message_type, "text");
+
+        let found_msg1 = history.iter().find(|m| m.message_id == msg1_id).unwrap();
+        assert_eq!(found_msg1.content, msg1_content);
+        assert_eq!(found_msg1.sender_id, u1);
+    }
+
+  #[tokio::test]
+    async fn test_chat_image_flow() {
+        let db = init_test_db().await;
+
+        let u1 = helper_create_unique_user(&db, "cat@img.com", "Cat").await;
+        let u2 = helper_create_unique_user(&db, "dog@img.com", "Dog").await;
+        let u3 = helper_create_unique_user(&db, "hacker@img.com", "Hacker").await;
+
+        let raw_image_data = vec![0x89, 0x50, 0x4E, 0x47];
+        let mime_type = "image/png";
+
+        let msg_id = db
+            .create_image_message(u1, u2, &raw_image_data, mime_type)
+            .await
+            .expect("Failed to create image message");
+
+        let history = db.get_chat_history(u1, u2, 5, 0).await.unwrap();
+        let msg_in_history = history
+            .iter()
+            .find(|m| m.message_id == msg_id)
+            .expect("Image message should appear in history");
+
+        assert_eq!(msg_in_history.message_type, "image");
+        assert_eq!(msg_in_history.content, "[Image]");
+        assert_eq!(msg_in_history.sender_id, u1);
+
+        let img_u1 = db
+            .get_chat_image(msg_id, u1)
+            .await
+            .expect("Database query failed");
+        assert!(img_u1.is_some(), "Sender should be able to view image");
+        let (data1, mime1) = img_u1.unwrap();
+        assert_eq!(data1, raw_image_data);
+        assert_eq!(mime1, mime_type);
+
+        let img_u2 = db
+            .get_chat_image(msg_id, u2)
+            .await
+            .expect("Database query failed");
+        assert!(img_u2.is_some(), "Receiver should be able to view image");
+
+        let img_u3 = db
+            .get_chat_image(msg_id, u3)
+            .await
+            .expect("Database query failed");
+        assert!(img_u3.is_none(), "Unrelated user should NOT be able to view image");
+
+        let missing_img = db.get_chat_image(99999999, u1).await.unwrap();
+        assert!(missing_img.is_none());
+    }
+} 

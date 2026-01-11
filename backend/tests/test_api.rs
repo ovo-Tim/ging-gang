@@ -14,9 +14,11 @@ mod tests {
     use tower::ServiceExt; // for oneshot
     use tracing::Level;
     use tracing_subscriber::{filter::EnvFilter, prelude::*};
+    use backend::traits::db_traits::DBTraits;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     /// Helper to build the app specifically for testing using router::init
-    async fn setup_test_app() -> Router {
+    async fn setup_test_app() -> (Router, Arc<state::State>) {
         // Initialize logging
         let filter = EnvFilter::builder()
             .with_default_directive(Level::INFO.into())
@@ -30,11 +32,12 @@ mod tests {
         let backend_state = Arc::new(state::State::new().await.expect("Failed to init state"));
 
         let backend = state::Backend {
-            state: backend_state,
+            state: backend_state.clone(),
         };
 
-        // Call router::init directly, which handles all routes, Session, and Auth layers
-        router::init(&backend).await
+        let router = router::init(&backend).await;
+        
+        (router, backend_state)
     }
 
     async fn login(app: &Router, login_payload: serde_json::Value) -> HeaderValue {
@@ -63,9 +66,32 @@ mod tests {
             .clone()
     }
 
+    async fn signup(app: &Router, email: &str, nickname: &str) -> i32 {
+        let payload = serde_json::json!({
+            "email": email,
+            "password": "password123",
+            "nickname": nickname
+        });
+        
+        let req = Request::builder()
+            .method(http::Method::POST)
+            .uri("/signup")
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .body(Body::from(serde_json::to_vec(&payload).unwrap()))
+            .unwrap();
+
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+
+        let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
+        
+        body["user_id"].as_i64().expect("Signup should return user_id") as i32
+    }
+
     #[tokio::test]
     async fn test_login_flow() {
-        let app = setup_test_app().await;
+        let (app, _) = setup_test_app().await;
 
         // --- STEP 1: LOGIN ---
         let login_payload = serde_json::json!({
@@ -110,7 +136,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_llm_flow() {
-        let app = setup_test_app().await;
+        let (app, _) = setup_test_app().await;
 
         // --- STEP 1: LOGIN ---
         let login_payload = serde_json::json!({
@@ -143,5 +169,94 @@ mod tests {
             panic!("LLM call failed with status {}. Body: {:?}", status, body);
         }
         tracing::info!("LLM call succeeded with status {}: {:?}", status, body);
+    }
+
+    #[tokio::test]
+    async fn test_chat_api_flow() {
+        let (app, state) = setup_test_app().await;
+
+        // Generate a unique email
+        let ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let email1 = format!("u1_{}@chat.com", ts);
+        let email2 = format!("u2_{}@chat.com", ts);
+
+        // Sign up users
+        let u1 = signup(&app, &email1, "User1").await;
+        let u2 = signup(&app, &email2, "User2").await;
+
+        // Add friend relation
+        state.db.add_friend(u1, u2).await.expect("Failed to add friend relation in DB");
+
+        // Login u1
+        let cookie = login(&app, json!({
+            "email": email1,
+            "password": "password123"
+        })).await;
+
+        // Post a text message
+        let text_req = Request::builder()
+            .method(http::Method::POST)
+            .uri("/chat/send_text")
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .header(http::header::COOKIE, cookie.clone())
+            .body(Body::from(serde_json::to_vec(&json!({
+                "receiver_id": u2,
+                "content": "Hello Text"
+            })).unwrap()))
+            .unwrap();
+        let res = app.clone().oneshot(text_req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+
+        // Post image
+        let boundary = "X-BOUNDARY";
+        let png_data = vec![0x89, 0x50, 0x4E, 0x47];
+        let body_str = format!(
+            "--{b}\r\nContent-Disposition: form-data; name=\"receiver_id\"\r\n\r\n{rid}\r\n--{b}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"p.png\"\r\nContent-Type: image/png\r\n\r\n",
+            b = boundary, rid = u2
+        );
+        let mut body_bytes = body_str.into_bytes();
+        body_bytes.extend_from_slice(&png_data);
+        body_bytes.extend_from_slice(format!("\r\n--{}--\r\n", boundary).as_bytes());
+
+        let img_req = Request::builder()
+            .method(http::Method::POST)
+            .uri("/chat/send_image")
+            .header(http::header::CONTENT_TYPE, format!("multipart/form-data; boundary={}", boundary))
+            .header(http::header::COOKIE, cookie.clone())
+            .body(Body::from(body_bytes))
+            .unwrap();
+        
+        let res = app.clone().oneshot(img_req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        
+        let resp_body: serde_json::Value = serde_json::from_slice(
+            &res.into_body().collect().await.unwrap().to_bytes()
+        ).unwrap();
+        let msg_id = resp_body["message_id"].as_i64().expect("msg_id missing");
+
+        // Get history
+        let hist_req = Request::builder()
+            .method(http::Method::POST)
+            .uri("/chat/history")
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .header(http::header::COOKIE, cookie.clone())
+            .body(Body::from(serde_json::to_vec(&json!({
+                "target_user_id": u2
+            })).unwrap()))
+            .unwrap();
+        let res = app.clone().oneshot(hist_req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+
+        // Download image
+        let dl_req = Request::builder()
+            .method(http::Method::GET)
+            .uri(format!("/chat/image/{}", msg_id))
+            .header(http::header::COOKIE, cookie.clone())
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(dl_req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let dl_data = res.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(dl_data.to_vec(), png_data);
     }
 }

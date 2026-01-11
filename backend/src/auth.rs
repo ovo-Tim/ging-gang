@@ -1,5 +1,6 @@
 use axum_login::AuthUser;
 use serde::{Deserialize, Serialize};
+use chrono::NaiveDateTime; 
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct User {
@@ -22,4 +23,15 @@ impl AuthUser for User {
     fn session_auth_hash(&self) -> &[u8] {
         &[]
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)] 
+pub struct ChatMessage {
+    pub message_id: i64, 
+    pub sender_id: i32,
+    pub receiver_id: i32,
+    pub content: String,
+    pub message_type: String,
+    pub created_at: NaiveDateTime, 
+    pub is_read: bool,
 }

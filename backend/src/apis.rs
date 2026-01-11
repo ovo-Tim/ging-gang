@@ -1,7 +1,7 @@
 use crate::state;
 use crate::state::{Backend, Credentials};
 use crate::traits::db_traits::DBTraits;
-use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
+use axum::{Json, extract::{State, Path, Multipart}, http::{StatusCode, header}, response::IntoResponse};
 use axum_login::AuthSession;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -13,6 +13,19 @@ pub struct CreateUser {
     email: String,
     password: String,
     nickname: String,
+}
+
+#[derive(Deserialize)]
+pub struct SendMessageRequest {
+    receiver_id: i32,
+    content: String,
+}
+
+#[derive(Deserialize)]
+pub struct GetHistoryRequest {
+    target_user_id: i32,
+    limit: Option<i64>,
+    offset: Option<i64>,
 }
 
 pub async fn sign_up(
@@ -142,5 +155,144 @@ pub async fn get_me(auth_session: AuthSession<Backend>) -> impl IntoResponse {
     match auth_session.user {
         Some(user) => Json(json!({ "user": user })).into_response(),
         None => (StatusCode::UNAUTHORIZED, "error: Not logged in").into_response(),
+    }
+}
+
+
+pub async fn send_text_message(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<SendMessageRequest>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => return (StatusCode::UNAUTHORIZED, Json(json!({"error": "Not logged in"}))).into_response(),
+    };
+
+    let is_friend = match state.db.check_is_friend(user.id, req.receiver_id).await {
+        Ok(res) => res,
+        Err(e) => {
+            warn!("Friend check failed: {}", e);
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Db Error"}))).into_response();
+        }
+    };
+
+    if !is_friend {
+        return (StatusCode::FORBIDDEN, Json(json!({"error": "You are not friends with this user"}))).into_response();
+    }
+
+    match state.db.create_text_message(user.id, req.receiver_id, &req.content).await {
+        Ok(msg_id) => (StatusCode::OK, Json(json!({"msg": "Sent success", "message_id": msg_id}))).into_response(),
+        Err(e) => {
+            warn!("Send text failed: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Database error"}))).into_response()
+        }
+    }
+}
+
+pub async fn send_image_message(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    mut multipart: Multipart,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => return (StatusCode::UNAUTHORIZED, Json(json!({"error": "Not logged in"}))).into_response(),
+    };
+
+    let mut receiver_id: Option<i32> = None;
+    let mut image_data: Option<Vec<u8>> = None;
+    let mut mime_type: String = "application/octet-stream".to_string();
+
+    while let Some(field) = multipart.next_field().await.unwrap_or(None) {
+        let name = field.name().unwrap_or("").to_string();
+        if name == "receiver_id" {
+            if let Ok(val) = field.text().await {
+                receiver_id = val.parse::<i32>().ok();
+            }
+        } else if name == "image" {
+            if let Some(ct) = field.content_type() {
+                mime_type = ct.to_string();
+            }
+            if let Ok(bytes) = field.bytes().await {
+                image_data = Some(bytes.to_vec());
+            }
+        }
+    }
+
+    let receiver_id = match receiver_id {
+        Some(id) => id,
+        None => return (StatusCode::BAD_REQUEST, Json(json!({"error": "Missing receiver_id"}))).into_response(),
+    };
+    
+    let image_data = match image_data {
+        Some(data) => data,
+        None => return (StatusCode::BAD_REQUEST, Json(json!({"error": "Missing image file"}))).into_response(),
+    };
+
+    match state.db.check_is_friend(user.id, receiver_id).await {
+        Ok(true) => {}, 
+        Ok(false) => return (StatusCode::FORBIDDEN, Json(json!({"error": "You are not friends"}))).into_response(),
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Db Error"}))).into_response(),
+    };
+
+    match state.db.create_image_message(user.id, receiver_id, &image_data, &mime_type).await {
+        Ok(msg_id) => (StatusCode::OK, Json(json!({"msg": "Image sent", "message_id": msg_id}))).into_response(),
+        Err(e) => {
+            warn!("Send image failed: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Database error"}))).into_response()
+        }
+    }
+}
+
+pub async fn get_chat_history(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<GetHistoryRequest>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => return (StatusCode::UNAUTHORIZED, Json(json!({"error": "Not logged in"}))).into_response(),
+    };
+
+    let limit = req.limit.unwrap_or(50);
+    let offset = req.offset.unwrap_or(0);
+
+    match state.db.get_chat_history(user.id, req.target_user_id, limit, offset).await {
+        Ok(messages) => (StatusCode::OK, Json(json!({"messages": messages}))).into_response(),
+        Err(e) => {
+             warn!("Get history failed: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Database error"}))).into_response()
+        }
+    }
+}
+
+pub async fn get_chat_image(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Path(msg_id): Path<i64>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => return (StatusCode::UNAUTHORIZED, "Not logged in").into_response(),
+    };
+
+    match state.db.get_chat_image(msg_id, user.id).await {
+        Ok(Some((data, mime))) => {
+            axum::response::Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, mime)
+                .header(header::CACHE_CONTROL, "private, max-age=3600") 
+                .body(axum::body::Body::from(data))
+                .unwrap()
+                .into_response()
+        },
+        Ok(None) => {
+            (StatusCode::NOT_FOUND, "Image not found").into_response()
+        },
+        Err(e) => {
+            warn!("Get image failed: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, "Database error").into_response()
+        }
     }
 }

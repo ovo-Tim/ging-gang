@@ -5,6 +5,7 @@ use axum::Router;
 use axum::http::Method;
 use axum::http::header;
 use axum::routing::{get, post};
+use axum::extract::DefaultBodyLimit;
 use std::sync::Arc;
 use tower::ServiceBuilder;
 use tower_http::cors::{Any, CorsLayer};
@@ -36,6 +37,10 @@ pub async fn init(backend: &Backend) -> Router {
         .route("/login", post(apis::login))
         .route("/logout", post(apis::logout))
         .route("/chat", post(apis::get_chat))
+        .route("/chat/send_text", post(apis::send_text_message))
+        .route("/chat/send_image", post(apis::send_image_message).layer(DefaultBodyLimit::max(10 * 1024 * 1024)))
+        .route("/chat/history", post(apis::get_chat_history))
+        .route("/chat/image/{msg_id}", get(apis::get_chat_image))
         .with_state(Arc::clone(&backend.state))
         .layer(ServiceBuilder::new().layer(cors_layer).layer(auth_layer))
 }

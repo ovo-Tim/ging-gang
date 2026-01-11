@@ -1,4 +1,4 @@
-use crate::auth::User;
+use crate::auth::{User, ChatMessage};
 use crate::conf;
 use tokio_postgres::Error;
 
@@ -22,4 +22,45 @@ pub trait DBTraits: Sized {
     fn get_user_by_id(&self, id: i32) -> impl Future<Output = Result<Option<User>, Error>> + Send;
 
     fn check_exists(&self, email: &str) -> impl Future<Output = Result<bool, Error>> + Send;
+
+    fn create_text_message(
+        &self,
+        sender_id: i32,
+        receiver_id: i32,
+        content: &str,
+    ) -> impl Future<Output = Result<i64, Error>> + Send;
+
+    fn create_image_message(
+        &self,
+        sender_id: i32,
+        receiver_id: i32,
+        image_data: &[u8],
+        mime_type: &str,
+    ) -> impl Future<Output = Result<i64, Error>> + Send;
+
+    fn get_chat_history(
+        &self,
+        user_a: i32,
+        user_b: i32,
+        limit: i64,
+        offset: i64,
+    ) -> impl Future<Output = Result<Vec<ChatMessage>, Error>> + Send;
+
+    fn check_is_friend(
+        &self,
+        user_id_1: i32,
+        user_id_2: i32,
+    ) -> impl Future<Output = Result<bool, Error>> + Send;
+
+    fn get_chat_image(
+        &self,
+        message_id: i64,
+        request_user_id: i32,
+    ) -> impl Future<Output = Result<Option<(Vec<u8>, String)>, Error>> + Send;
+
+    fn add_friend(
+        &self,
+        user_a: i32,
+        user_b: i32,
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 }

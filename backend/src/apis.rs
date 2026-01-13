@@ -1,6 +1,7 @@
 use crate::state;
 use crate::state::{Backend, Credentials};
 use crate::traits::db_traits::DBTraits;
+use axum::extract::Query;
 use axum::{Json, extract::{State, Path, Multipart}, http::{StatusCode, header}, response::IntoResponse};
 use axum_login::AuthSession;
 use serde::Deserialize;
@@ -21,11 +22,17 @@ pub struct SendMessageRequest {
     content: String,
 }
 
+
 #[derive(Deserialize)]
 pub struct GetHistoryRequest {
     target_user_id: i32,
+    last_message_id: Option<i64>,
     limit: Option<i64>,
-    offset: Option<i64>,
+}
+
+#[derive(Deserialize)]
+pub struct MarkReadRequest {
+    sender_id: i32, 
 }
 
 pub async fn sign_up(
@@ -245,28 +252,6 @@ pub async fn send_image_message(
     }
 }
 
-pub async fn get_chat_history(
-    State(state): State<Arc<crate::state::State>>,
-    auth_session: AuthSession<Backend>,
-    Json(req): Json<GetHistoryRequest>,
-) -> impl IntoResponse {
-    let user = match auth_session.user {
-        Some(u) => u,
-        None => return (StatusCode::UNAUTHORIZED, Json(json!({"error": "Not logged in"}))).into_response(),
-    };
-
-    let limit = req.limit.unwrap_or(50);
-    let offset = req.offset.unwrap_or(0);
-
-    match state.db.get_chat_history(user.id, req.target_user_id, limit, offset).await {
-        Ok(messages) => (StatusCode::OK, Json(json!({"messages": messages}))).into_response(),
-        Err(e) => {
-             warn!("Get history failed: {}", e);
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Database error"}))).into_response()
-        }
-    }
-}
-
 pub async fn get_chat_image(
     State(state): State<Arc<crate::state::State>>,
     auth_session: AuthSession<Backend>,
@@ -293,6 +278,77 @@ pub async fn get_chat_image(
         Err(e) => {
             warn!("Get image failed: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, "Database error").into_response()
+        }
+    }
+}
+
+pub async fn get_chat_history(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Query(req): Query<GetHistoryRequest>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => return (StatusCode::UNAUTHORIZED, Json(json!({"error": "Not logged in"}))).into_response(),
+    };
+
+    let limit = req.limit.unwrap_or(20);
+
+    match state.db.get_chat_history(user.id, req.target_user_id, req.last_message_id, limit).await {
+        Ok(messages) => {
+            let next_cursor = messages.last().map(|m| m.message_id);
+            (StatusCode::OK, Json(json!({
+                "messages": messages,
+                "next_cursor": next_cursor 
+            }))).into_response()
+        },
+        Err(e) => {
+            warn!("History error: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Db error"}))).into_response()
+        }
+    }
+}
+
+pub async fn mark_chat_read(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Query(req): Query<MarkReadRequest>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => return (StatusCode::UNAUTHORIZED, "Not logged in").into_response(),
+    };
+
+    match state.db.mark_messages_read(user.id, req.sender_id).await {
+        Ok(_) => (StatusCode::OK, Json(json!({"msg": "Marked as read"}))).into_response(),
+        Err(e) => {
+            warn!("Mark read error: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Db error"}))).into_response()
+        }
+    }
+}
+
+pub async fn get_unread_summary(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => return (StatusCode::UNAUTHORIZED, "Not logged in").into_response(),
+    };
+
+    match state.db.get_unread_counts(user.id).await {
+        Ok(counts) => {
+            let map: serde_json::Map<String, serde_json::Value> = counts
+                .into_iter()
+                .map(|(sender_id, count)| (sender_id.to_string(), json!(count)))
+                .collect();
+            
+            (StatusCode::OK, Json(json!({ "unread": map }))).into_response()
+        },
+        Err(e) => {
+            warn!("Unread count error: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, "Db error").into_response()
         }
     }
 }

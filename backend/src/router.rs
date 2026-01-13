@@ -39,8 +39,10 @@ pub async fn init(backend: &Backend) -> Router {
         .route("/chat", post(apis::get_chat))
         .route("/chat/send_text", post(apis::send_text_message))
         .route("/chat/send_image", post(apis::send_image_message).layer(DefaultBodyLimit::max(10 * 1024 * 1024)))
-        .route("/chat/history", post(apis::get_chat_history))
+        .route("/chat/history", get(apis::get_chat_history))
         .route("/chat/image/{msg_id}", get(apis::get_chat_image))
+        .route("/chat/mark_read", post(apis::mark_chat_read)) 
+        .route("/chat/unread_summary", get(apis::get_unread_summary)) 
         .with_state(Arc::clone(&backend.state))
         .layer(ServiceBuilder::new().layer(cors_layer).layer(auth_layer))
 }

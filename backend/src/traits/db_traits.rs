@@ -42,8 +42,8 @@ pub trait DBTraits: Sized {
         &self,
         user_a: i32,
         user_b: i32,
-        limit: i64,
-        offset: i64,
+        last_id: Option<i64>,
+        limit: i64
     ) -> impl Future<Output = Result<Vec<ChatMessage>, Error>> + Send;
 
     fn check_is_friend(
@@ -57,6 +57,17 @@ pub trait DBTraits: Sized {
         message_id: i64,
         request_user_id: i32,
     ) -> impl Future<Output = Result<Option<(Vec<u8>, String)>, Error>> + Send;
+
+    fn mark_messages_read(
+        &self,
+        receiver_id: i32, 
+        sender_id: i32
+    ) -> impl Future<Output = Result<(), Error>> + Send;
+
+    fn get_unread_counts(
+        &self,
+        user_id: i32
+    ) -> impl Future<Output = Result<Vec<(i32, i64)>, Error>> + Send;
 
     fn add_friend(
         &self,

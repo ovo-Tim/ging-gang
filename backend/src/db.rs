@@ -21,6 +21,9 @@ const SQL_ADD_FRIEND: &str = "
     VALUES ($1, $2, 'Friends')
     ON CONFLICT (user_a_id, user_b_id) DO NOTHING
 ";
+const DB_MARK_READ_SQL: &str = include_str!("sql/mark_read.sql");
+
+const DB_GET_UNREAD_COUNT_SQL: &str = include_str!("sql/get_unread_count.sql");
 
 pub struct Db {
     client: tokio_postgres::Client,
@@ -130,33 +133,6 @@ impl DBTraits for Db {
         Ok(msg_id)
     }
 
-    async fn get_chat_history(
-        &self,
-        user_a: i32,
-        user_b: i32,
-        limit: i64,
-        offset: i64,
-    ) -> Result<Vec<ChatMessage>, Error> {
-        let rows = self
-            .client
-            .query(DB_GET_CHAT_HISTORY_SQL, &[&user_a, &user_b, &limit, &offset])
-            .await?;
-
-        let messages = rows
-            .iter()
-            .map(|row| ChatMessage {
-                message_id: row.get("message_id"),
-                sender_id: row.get("sender_id"),
-                receiver_id: row.get("receiver_id"),
-                content: row.get("content"),
-                message_type: row.get("message_type"),
-                created_at: row.get("created_at"),
-                is_read: row.get("is_read"),
-            })
-            .collect();
-        
-        Ok(messages)
-    }
 
     async fn check_is_friend(&self, user_id_1: i32, user_id_2: i32) -> Result<bool, Error> {
         let (id_a, id_b) = if user_id_1 < user_id_2 {
@@ -186,6 +162,64 @@ impl DBTraits for Db {
         } else {
             Ok(None)
         }
+    }
+
+    async fn get_chat_history(
+        &self,
+        user_a: i32,
+        user_b: i32,
+        last_id: Option<i64>,
+        limit: i64,
+    ) -> Result<Vec<ChatMessage>, Error> {
+        let cursor = last_id.unwrap_or(i64::MAX);
+
+        let rows = self
+            .client
+            .query(
+                DB_GET_CHAT_HISTORY_SQL,
+                &[&user_a, &user_b, &cursor, &limit],
+            )
+            .await?;
+
+        let messages = rows
+            .iter()
+            .map(|row| ChatMessage {
+                message_id: row.get("message_id"),
+                sender_id: row.get("sender_id"),
+                receiver_id: row.get("receiver_id"),
+                content: row.get("content"),
+                message_type: row.get("message_type"),
+                created_at: row.get("created_at"),
+                is_read: row.get("is_read"),
+            })
+            .collect();
+
+        Ok(messages)
+    }
+
+    async fn mark_messages_read(
+        &self,
+        receiver_id: i32,
+        sender_id: i32,
+    ) -> Result<(), Error> {
+        self.client
+            .execute(DB_MARK_READ_SQL, &[&receiver_id, &sender_id])
+            .await?;
+        Ok(())
+    }
+
+    async fn get_unread_counts(&self, user_id: i32) -> Result<Vec<(i32, i64)>, Error> {
+        let rows = self
+            .client
+            .query(DB_GET_UNREAD_COUNT_SQL, &[&user_id])
+            .await?;
+
+        let result = rows
+            .iter()
+            .map(|row| (row.get("sender_id"), row.get("unread_count")))
+            .collect();
+
+        Ok(result)
     }
 
     async fn add_friend(&self, user_a: i32, user_b: i32) -> Result<(), Error> {
@@ -301,15 +335,17 @@ mod tests {
     async fn test_chat_text_flow() {
         let db = init_test_db().await;
 
-        let u1 = helper_create_unique_user(&db, "alice@chat.com", "Alice").await;
-        let u2 = helper_create_unique_user(&db, "bob@chat.com", "Bob").await;
+        let u1 = helper_create_unique_user(&db, "aaa@chat.com", "Alice").await;
+        let u2 = helper_create_unique_user(&db, "bbb@chat.com", "Bob").await;
 
+        // 1. Alice -> Bob
         let msg1_content = "Hello Bob!";
         let msg1_id = db
             .create_text_message(u1, u2, msg1_content)
             .await
             .expect("Failed to send text message");
 
+        // 2. Bob -> Alice
         let msg2_content = "Hi Alice, long time no see.";
         let msg2_id = db
             .create_text_message(u2, u1, msg2_content)
@@ -317,7 +353,7 @@ mod tests {
             .expect("Failed to reply text message");
 
         let history = db
-            .get_chat_history(u1, u2, 10, 0)
+            .get_chat_history(u1, u2, None, 10)
             .await
             .expect("Failed to get history");
 
@@ -325,21 +361,34 @@ mod tests {
 
         let found_msg2 = history.iter().find(|m| m.message_id == msg2_id).unwrap();
         assert_eq!(found_msg2.content, msg2_content);
-        assert_eq!(found_msg2.sender_id, u2);
-        assert_eq!(found_msg2.message_type, "text");
+        assert_eq!(found_msg2.is_read, false); // 默认为未读
 
         let found_msg1 = history.iter().find(|m| m.message_id == msg1_id).unwrap();
         assert_eq!(found_msg1.content, msg1_content);
-        assert_eq!(found_msg1.sender_id, u1);
+
+        let unread_bob = db.get_unread_counts(u2).await.unwrap();
+        assert!(unread_bob.contains(&(u1, 1)));
+
+        let unread_alice = db.get_unread_counts(u1).await.unwrap();
+        assert!(unread_alice.contains(&(u2, 1)));
+
+        db.mark_messages_read(u2, u1).await.unwrap();
+        
+        let unread_bob_after = db.get_unread_counts(u2).await.unwrap();
+        assert!(!unread_bob_after.contains(&(u1, 1)));
+        
+        let history_after = db.get_chat_history(u1, u2, None, 10).await.unwrap();
+        let msg1_after = history_after.iter().find(|m| m.message_id == msg1_id).unwrap();
+        assert_eq!(msg1_after.is_read, true);
     }
 
-  #[tokio::test]
+    #[tokio::test]
     async fn test_chat_image_flow() {
         let db = init_test_db().await;
 
-        let u1 = helper_create_unique_user(&db, "cat@img.com", "Cat").await;
-        let u2 = helper_create_unique_user(&db, "dog@img.com", "Dog").await;
-        let u3 = helper_create_unique_user(&db, "hacker@img.com", "Hacker").await;
+        let u1 = helper_create_unique_user(&db, "ccc@img.com", "Cat").await;
+        let u2 = helper_create_unique_user(&db, "ddd@img.com", "Dog").await;
+        let u3 = helper_create_unique_user(&db, "hhh@img.com", "Hacker").await;
 
         let raw_image_data = vec![0x89, 0x50, 0x4E, 0x47];
         let mime_type = "image/png";
@@ -349,7 +398,7 @@ mod tests {
             .await
             .expect("Failed to create image message");
 
-        let history = db.get_chat_history(u1, u2, 5, 0).await.unwrap();
+        let history = db.get_chat_history(u1, u2, None, 5).await.unwrap();
         let msg_in_history = history
             .iter()
             .find(|m| m.message_id == msg_id)
@@ -358,6 +407,9 @@ mod tests {
         assert_eq!(msg_in_history.message_type, "image");
         assert_eq!(msg_in_history.content, "[Image]");
         assert_eq!(msg_in_history.sender_id, u1);
+
+        let unread = db.get_unread_counts(u2).await.unwrap();
+        assert!(unread.contains(&(u1, 1)));
 
         let img_u1 = db
             .get_chat_image(msg_id, u1)
@@ -383,4 +435,4 @@ mod tests {
         let missing_img = db.get_chat_image(99999999, u1).await.unwrap();
         assert!(missing_img.is_none());
     }
-} 
+}

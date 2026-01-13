@@ -1,5 +1,7 @@
 use crate::state;
 use crate::state::{Backend, Credentials};
+use crate::state::{WsEvent};
+use crate::auth::ChatMessage;
 use crate::traits::db_traits::DBTraits;
 use axum::extract::Query;
 use axum::{Json, extract::{State, Path, Multipart}, http::{StatusCode, header}, response::IntoResponse};
@@ -189,7 +191,20 @@ pub async fn send_text_message(
     }
 
     match state.db.create_text_message(user.id, req.receiver_id, &req.content).await {
-        Ok(msg_id) => (StatusCode::OK, Json(json!({"msg": "Sent success", "message_id": msg_id}))).into_response(),
+        Ok(msg_id) => {
+            let msg_obj = ChatMessage {
+                message_id: msg_id,
+                sender_id: user.id,
+                receiver_id: req.receiver_id,
+                content: req.content.clone(),
+                message_type: "text".to_string(),
+                created_at: chrono::Local::now().naive_local(), 
+                is_read: false,
+            };
+
+            try_push_message(&state, req.receiver_id, msg_obj).await;
+            (StatusCode::OK, Json(json!({"msg": "Sent success", "message_id": msg_id}))).into_response()
+        },
         Err(e) => {
             warn!("Send text failed: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Database error"}))).into_response()
@@ -244,7 +259,20 @@ pub async fn send_image_message(
     };
 
     match state.db.create_image_message(user.id, receiver_id, &image_data, &mime_type).await {
-        Ok(msg_id) => (StatusCode::OK, Json(json!({"msg": "Image sent", "message_id": msg_id}))).into_response(),
+        Ok(msg_id) => {
+            let msg_obj = ChatMessage {
+                message_id: msg_id,
+                sender_id: user.id,
+                receiver_id: receiver_id,
+                content: "[Image]".to_string(),
+                message_type: "image".to_string(),
+                created_at: chrono::Local::now().naive_local(),
+                is_read: false,
+            };
+
+            try_push_message(&state, receiver_id, msg_obj).await;
+            (StatusCode::OK, Json(json!({"msg": "Image sent", "message_id": msg_id}))).into_response()
+        },
         Err(e) => {
             warn!("Send image failed: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "Database error"}))).into_response()
@@ -350,5 +378,12 @@ pub async fn get_unread_summary(
             warn!("Unread count error: {}", e);
             (StatusCode::INTERNAL_SERVER_ERROR, "Db error").into_response()
         }
+    }
+}
+
+async fn try_push_message(state: &Arc<crate::state::State>, receiver_id: i32, msg: ChatMessage) {
+    let users = state.active_users.read().await;
+    if let Some(tx) = users.get(&receiver_id) {
+        let _ = tx.send(WsEvent::NewMessage(msg));
     }
 }

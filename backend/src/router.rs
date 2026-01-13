@@ -1,4 +1,5 @@
 use crate::apis;
+use crate::ws;
 use crate::pg_session_store::PgSessionStore;
 use crate::state::Backend;
 use axum::Router;
@@ -43,6 +44,7 @@ pub async fn init(backend: &Backend) -> Router {
         .route("/chat/image/{msg_id}", get(apis::get_chat_image))
         .route("/chat/mark_read", post(apis::mark_chat_read)) 
         .route("/chat/unread_summary", get(apis::get_unread_summary)) 
+        .route("/ws", get(ws::ws_handler))
         .with_state(Arc::clone(&backend.state))
         .layer(ServiceBuilder::new().layer(cors_layer).layer(auth_layer))
 }

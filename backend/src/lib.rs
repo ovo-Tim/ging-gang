@@ -8,3 +8,4 @@ pub mod pg_session_store;
 pub mod router;
 pub mod state;
 pub mod traits;
+pub mod ws;

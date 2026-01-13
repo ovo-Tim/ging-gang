@@ -1,18 +1,29 @@
-use crate::auth::User;
+use crate::auth::{User, ChatMessage};
 use crate::conf::Config;
 use crate::db::Db;
 use crate::llm::Llm;
 use crate::pg_session_store::PgSessionStore;
 use crate::traits::db_traits::DBTraits;
 use axum_login::{AuthnBackend, UserId};
+use serde::{Serialize};
+use std::collections::HashMap;
 use std::error::Error;
-use std::sync::Arc;
+use std::sync::{Arc};
+use tokio::sync::{mpsc, RwLock};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", content = "data")]
+pub enum WsEvent {
+    NewMessage(ChatMessage),
+
+}
 
 pub struct State {
     pub config: Config,
     pub db: Db,
     pub session_store: PgSessionStore,
     pub llm: Llm,
+    pub active_users: Arc<RwLock<HashMap<i32, mpsc::UnboundedSender<WsEvent>>>>,
 }
 
 impl State {
@@ -27,6 +38,7 @@ impl State {
             db,
             session_store,
             llm,
+            active_users: Arc::new(RwLock::new(HashMap::new())),
         })
     }
 }

@@ -15,7 +15,10 @@ impl Llm {
         }
     }
 
-    pub async fn get_chat(&self, prompt: &str) -> Result<String, Box<dyn Error>> {
+    pub async fn get_chat(
+        &self,
+        messages: Vec<serde_json::Value>,
+    ) -> Result<String, Box<dyn Error>> {
         // TODO: support multiple llms
         let llm_conf = &self.conf.llms[0];
         let mut req = self
@@ -24,10 +27,7 @@ impl Llm {
             .header("Content-Type", "application/json")
             .json(&serde_json::json!({
                 "model": &llm_conf.name,
-                "messages": vec![serde_json::json!({
-                    "role": "user",
-                    "content": prompt,
-                })],
+                "messages": messages,
             }));
         if let Some(api_key) = &llm_conf.api_key {
             req = req.header("Authorization", format!("Bearer {}", api_key));
@@ -45,6 +45,7 @@ impl Llm {
 mod tests {
     use crate::conf;
     use crate::llm::Llm;
+    use serde_json::json;
 
     #[tokio::test]
     async fn test_get_chat() {
@@ -57,7 +58,11 @@ mod tests {
         let llm = Llm::new(conf::LlmsConfig {
             llms: vec![llm_conf],
         });
-        let resp = llm.get_chat("你好").await.unwrap();
+        let messages = vec![json!({
+            "role": "user",
+            "content": "你好",
+        })];
+        let resp = llm.get_chat(messages).await.unwrap();
         println!("resp: {}", resp);
     }
 }

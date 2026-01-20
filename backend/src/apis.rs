@@ -135,17 +135,42 @@ pub async fn get_chat(
         )
             .into_response();
     }
-    let prompt = match req["prompt"].as_str() {
-        Some(p) => p,
-        None => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({"error": "Field 'prompt' is missing"})),
-            )
-                .into_response();
+
+    // Prefer explicit messages array if provided; fall back to single prompt
+    let messages: Vec<Value> = if let Some(msgs) = req.get("messages").and_then(|v| v.as_array()) {
+        let mut built = Vec::with_capacity(msgs.len());
+        for (idx, m) in msgs.iter().enumerate() {
+            let role = m.get("role").and_then(|v| v.as_str());
+            let content = m.get("content").and_then(|v| v.as_str());
+            if role.is_none() || content.is_none() {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": format!("Invalid message at index {}: 'role' and 'content' are required", idx)
+                    })),
+                )
+                    .into_response();
+            }
+            built.push(json!({
+                "role": role.unwrap(),
+                "content": content.unwrap(),
+            }));
         }
+        built
+    } else if let Some(p) = req.get("prompt").and_then(|v| v.as_str()) {
+        vec![json!({
+            "role": "user",
+            "content": p,
+        })]
+    } else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Either 'messages' or 'prompt' must be provided"})),
+        )
+            .into_response();
     };
-    match state.llm.get_chat(prompt).await {
+
+    match state.llm.get_chat(messages).await {
         Ok(resp) => Json(json!({"resp": resp})).into_response(),
         Err(e) => {
             warn!("Error occurred in get_chat: {}", e);

@@ -4,7 +4,6 @@ use axum::{
 };
 use backend::traits::db_traits::DBTraits;
 use futures::StreamExt;
-use http_body_util::BodyExt;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::net::TcpListener;
@@ -111,4 +110,3 @@ async fn test_websocket_realtime_push() {
         panic!("Expected Text message, got {:?}", msg);
     }
 }
-

@@ -53,7 +53,7 @@ async fn test_websocket_realtime_push() {
         axum::serve(listener, server_app).await.unwrap();
     });
 
-    let ws_url = format!("ws://{}/ws", addr);
+    let ws_url = format!("ws://{}/msg_handle_ws", addr);
     let mut request = ws_url.into_client_request().unwrap();
     request.headers_mut().insert(
         http::header::COOKIE,

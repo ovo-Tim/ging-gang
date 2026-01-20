@@ -25,6 +25,7 @@ const SQL_ADD_FRIEND: &str = "
 const DB_MARK_READ_SQL: &str = include_str!("sql/mark_read.sql");
 
 const DB_GET_UNREAD_COUNT_SQL: &str = include_str!("sql/get_unread_count.sql");
+const DB_GET_FRIEND_LIST_SQL: &str = include_str!("sql/get_friend_list.sql");
 
 pub struct Db {
     client: tokio_postgres::Client,
@@ -261,5 +262,23 @@ impl DBTraits for Db {
             .await?;
 
         Ok(())
+    }
+
+    async fn get_friend_list(&self, user_id: i32) -> Result<Vec<User>, Error> {
+        let rows = self
+            .client
+            .query(DB_GET_FRIEND_LIST_SQL, &[&user_id])
+            .await?;
+
+        let friends = rows
+            .iter()
+            .map(|row| User {
+                id: row.get("user_id"),
+                nickname: row.get("nickname"),
+                email: row.get("email"),
+            })
+            .collect();
+
+        Ok(friends)
     }
 }

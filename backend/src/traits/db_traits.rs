@@ -83,4 +83,9 @@ pub trait DBTraits: Sized {
         hobbies: &str,
         profession_interests: &str,
     ) -> impl Future<Output = Result<(), Error>> + Send;
+
+    fn get_friend_list(
+        &self,
+        user_id: i32,
+    ) -> impl Future<Output = Result<Vec<User>, Error>> + Send;
 }

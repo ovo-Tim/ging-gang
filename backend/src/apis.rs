@@ -519,6 +519,34 @@ pub async fn get_unread_summary(
     }
 }
 
+pub async fn get_friend_list(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state.db.get_friend_list(user.id).await {
+        Ok(friends) => (StatusCode::OK, Json(json!({ "friends": friends }))).into_response(),
+        Err(e) => {
+            warn!("Get friend list error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
 fn extract_messages_from_request(req: &Value) -> Result<Vec<Value>, (StatusCode, Json<Value>)> {
     let msgs = req
         .get("messages")

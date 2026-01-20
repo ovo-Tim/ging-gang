@@ -1,19 +1,21 @@
+use crate::state::Backend;
+use crate::state::WsEvent;
 use axum::{
-    extract::{ws::{Message, WebSocket, WebSocketUpgrade}, State},
+    extract::{
+        State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
+    },
     response::IntoResponse,
 };
-use futures::{sink::SinkExt, stream::StreamExt};
-use tokio::sync::mpsc;
-use crate::state::WsEvent;
 use axum_login::AuthSession;
+use futures::{sink::SinkExt, stream::StreamExt};
 use std::sync::Arc;
-use crate::state::Backend;
+use tokio::sync::mpsc;
 
-
-pub async fn ws_handler(
+pub async fn msg_handler(
     ws: WebSocketUpgrade,
     State(state): State<Arc<crate::state::State>>,
-    auth_session: AuthSession<Backend>, 
+    auth_session: AuthSession<Backend>,
 ) -> impl IntoResponse {
     match auth_session.user {
         Some(user) => ws.on_upgrade(move |socket| handle_socket(socket, state, user.id)),
@@ -36,18 +38,17 @@ async fn handle_socket(socket: WebSocket, state: Arc<crate::state::State>, user_
         while let Some(event) = rx.recv().await {
             if let Ok(msg_json) = serde_json::to_string(&event) {
                 if sender.send(Message::Text(msg_json.into())).await.is_err() {
-                    break; 
+                    break;
                 }
             }
         }
     });
 
-
     while let Some(Ok(msg)) = receiver.next().await {
         match msg {
             Message::Close(_) => break,
-            Message::Ping(_) => {}, 
-            _ => {}, 
+            Message::Ping(_) => {}
+            _ => {}
         }
     }
 
@@ -55,6 +56,6 @@ async fn handle_socket(socket: WebSocket, state: Arc<crate::state::State>, user_
         let mut users = state.active_users.write().await;
         users.remove(&user_id);
     }
-    send_task.abort(); 
+    send_task.abort();
     tracing::info!("User {} disconnected", user_id);
 }

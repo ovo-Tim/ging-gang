@@ -6,15 +6,15 @@ const SERVER_CONFIG = window.SERVER_CONFIG;
 const /** @type {Map<number, HTMLImageElement>} */ pfps = new Map();
 const /** @type {Map<number, 'loading' | 'ready' | 'broken'>} */ pfps_status = new Map();
 
-export class Message{
+export class Message {
     /**
      * @param {{
      *  date: number,
      *  data: string,
      *  user_id: number,
-     * }} options 
+     * }} options
      */
-    constructor(options){
+    constructor(options) {
         this.date = options.date || ``;
         this.data = options.data || ``;
         this.user_id = options.user_id || 0;
@@ -60,24 +60,24 @@ const gen = (/** @type {number} */ l) => String.fromCharCode(...new Array(l).fil
 for (let i = 0; i < 20; ++i) {
     test_people.push({
         id: 5 + i,
-        name: Math.random() > 0.5 ? gen(10) : (Math.random() > 0.2? `not gujiga`: `not mujica`),
+        name: Math.random() > 0.5 ? gen(10) : (Math.random() > 0.2 ? `not gujiga` : `not mujica`),
         distance: Math.exp(Math.random() * 2) - 0.5,
         description: gen(20),
         pfp_url: random_pfp()
     });
 }
 
-class SimEnviron{
-    constructor(){
+class SimEnviron {
+    constructor() {
         this.friends = [test_people[1], test_people[2]];
         this.pending = [test_people[3], test_people[4]];
         // Track pending contact IDs (in-memory storage for debugging mode)
         /** @type {Set<number>} */ this.pendingContactIds = new Set();
         /** @type {Map<number, Array<Message>>} */ this.chats = new Map();
     }
-    searchContacts(){
+    searchContacts() {
         const data = [];
-        for(let i = 0; i < 20; ++i)
+        for (let i = 0; i < 20; ++i)
             data.push(test_people[i + 5]);
         return data;
     }
@@ -87,44 +87,44 @@ class SimEnviron{
         return { success: true };
     }
     /**
-     * @param {number} other 
-     * @param {string} data 
+     * @param {number} other
+     * @param {string} data
      */
-    send_message(other, data){
-        if(!this.chats.has(other))
+    send_message(other, data) {
+        if (!this.chats.has(other))
             this.chats.set(other, []);
         this.chats.get(other).push(new Message({ date: Date.now(), data: data, user_id: self_id }));
         return true;
     }
     /**
-     * @param {number} other 
-     * @param {string} data 
+     * @param {number} other
+     * @param {string} data
      */
-    recieve_message(other, data){
-        if(!this.chats.has(other))
+    recieve_message(other, data) {
+        if (!this.chats.has(other))
             this.chats.set(other, []);
         this.chats.get(other).push(new Message({ date: Date.now(), data: data, user_id: other }));
     }
     /**
      * @param {number} other
-     * @returns {Array<Message>} 
+     * @returns {Array<Message>}
      */
-    get_messages(other){
-        if(this.chats.has(other))
+    get_messages(other) {
+        if (this.chats.has(other))
             return this.chats.get(other);
         return [];
     }
 }
 
 const simulatedEnvironment = new SimEnviron();
-function refresh_pending_contacts(){
+function refresh_pending_contacts() {
     simulatedEnvironment.pendingContactIds.clear();
-    for(let f of simulatedEnvironment.pending)
+    for (let f of simulatedEnvironment.pending)
         simulatedEnvironment.pendingContactIds.add(f.id);
 }
 
 function random_pfp() {
-    if(Math.random() < 0.3)
+    if (Math.random() < 0.3)
         return null;
     // if(Math.random() < 0.4)
     //     return `../data/${Math.trunc(Math.random() * 6)}.jpeg`;
@@ -144,7 +144,7 @@ function getWsUrl() {
     const host = SERVER_CONFIG?.host;
     const port = SERVER_CONFIG?.port;
     if (!host) throw new Error('SERVER_CONFIG.host is not defined');
-    return `ws://${host}${port ? `:${port}` : ''}/ws`;
+    return `ws://${host}${port ? `:${port}` : ''}/msg_handle_ws`;
 }
 
 function ensureWebSocket() {
@@ -234,7 +234,7 @@ export class Contact {
         }
     }
     /**
-     * @param {number} weird_hash_mul 
+     * @param {number} weird_hash_mul
      */
     get_random_generated_position(weird_hash_mul) {
         let r = 0;
@@ -251,16 +251,16 @@ export class Contact {
  */
 export async function get_contacts() {
     let friends = [], pending = [];
-    if(!DEBUGGING){
+    if (!DEBUGGING) {
         let res = await requestExampleSite(`contacts`);
         friends = res.friends;
         pending = res.pending;
-    }else{
+    } else {
         friends = simulatedEnvironment.friends;
         pending = simulatedEnvironment.pending;
     }
     refresh_pending_contacts();
-    return {friends, pending};
+    return { friends, pending };
 }
 
 export async function search_new() {
@@ -269,7 +269,7 @@ export async function search_new() {
 }
 
 /**
- * @param {number} contactId 
+ * @param {number} contactId
  * @returns {Promise<{success: boolean}>}
  */
 export async function add_to_pending(contactId) {
@@ -292,13 +292,13 @@ export async function add_to_pending(contactId) {
 }
 
 /**
- * @param {number} contactId 
+ * @param {number} contactId
  * @returns {Promise<Array<Message>>}
 */
-export async function get_messages(contactId){
-    if(DEBUGGING){
+export async function get_messages(contactId) {
+    if (DEBUGGING) {
         return simulatedEnvironment.get_messages(contactId);
-    }else{
+    } else {
         await ensureWebSocket();
         if (!wsMessagesByContact.has(contactId)) {
             wsMessagesByContact.set(contactId, []);
@@ -309,15 +309,15 @@ export async function get_messages(contactId){
 }
 
 /**
- * 
- * @param {number} contactId 
- * @param {string} data 
+ *
+ * @param {number} contactId
+ * @param {string} data
  * @returns {Promise<{success: boolean}>}
  */
-export async function send_message(contactId, data){
-    if(DEBUGGING){
+export async function send_message(contactId, data) {
+    if (DEBUGGING) {
         return simulatedEnvironment.send_message(contactId, data);
-    }else{
+    } else {
         const response = await fetch(`${SERVER_CONFIG.baseUrl}/send_message`, {
             method: 'POST',
             headers: {
@@ -345,6 +345,6 @@ export { DEBUGGING, pfps, pfps_status };
 setInterval(() => {
     simulatedEnvironment.recieve_message(test_people[1].id, [`a`, `b`, `c`, `d`][Math.trunc(Math.random() * 4)]);
 }, 2000);
-for(let i = 0; i < 50; ++i){
+for (let i = 0; i < 50; ++i) {
     simulatedEnvironment.recieve_message(test_people[1].id, `no idea * ` + i.toString());
 }

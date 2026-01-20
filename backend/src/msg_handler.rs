@@ -11,6 +11,7 @@ use axum_login::AuthSession;
 use futures::{sink::SinkExt, stream::StreamExt};
 use std::sync::Arc;
 use tokio::sync::mpsc;
+use std::time::Duration;
 
 pub async fn msg_handler(
     ws: WebSocketUpgrade,
@@ -25,7 +26,6 @@ pub async fn msg_handler(
 
 async fn handle_socket(socket: WebSocket, state: Arc<crate::state::State>, user_id: i32) {
     let (mut sender, mut receiver) = socket.split();
-
     let (tx, mut rx) = mpsc::unbounded_channel::<WsEvent>();
 
     {
@@ -35,11 +35,23 @@ async fn handle_socket(socket: WebSocket, state: Arc<crate::state::State>, user_
     tracing::info!("User {} connected via WS", user_id);
 
     let send_task = tokio::spawn(async move {
-        while let Some(event) = rx.recv().await {
-            if let Ok(msg_json) = serde_json::to_string(&event) {
-                if sender.send(Message::Text(msg_json.into())).await.is_err() {
-                    break;
+        let mut interval = tokio::time::interval(Duration::from_secs(3));
+
+        loop {
+            tokio::select! {
+                Some(event) = rx.recv() => {
+                    if let Ok(msg_json) = serde_json::to_string(&event) {
+                        if sender.send(Message::Text(msg_json.into())).await.is_err() {
+                            break;
+                        }
+                    }
                 }
+                _ = interval.tick() => {
+                    if sender.send(Message::Ping(vec![].into())).await.is_err() {
+                        break;
+                    }
+                }
+                else => break,
             }
         }
     });
@@ -47,7 +59,9 @@ async fn handle_socket(socket: WebSocket, state: Arc<crate::state::State>, user_
     while let Some(Ok(msg)) = receiver.next().await {
         match msg {
             Message::Close(_) => break,
-            Message::Ping(_) => {}
+ 
+            Message::Ping(_) => {}, 
+            Message::Pong(_) => {}, 
             _ => {}
         }
     }

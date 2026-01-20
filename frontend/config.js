@@ -1,6 +1,6 @@
 // Server configuration
 const SERVER_CONFIG = {
-    host: '172.16.3.234',
+    host: '127.0.0.1',
     port: 3000,
     get baseUrl() {
         return `http://${this.host}:${this.port}`;

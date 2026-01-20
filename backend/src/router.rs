@@ -1,23 +1,30 @@
 use crate::apis;
-use crate::ws;
 use crate::pg_session_store::PgSessionStore;
 use crate::state::Backend;
+use crate::ws;
 use axum::Router;
-use axum::http::Method;
-use axum::http::header;
-use axum::routing::{get, post};
 use axum::extract::DefaultBodyLimit;
+use axum::http::{HeaderValue, Method};
+use axum::routing::{get, post};
 use std::sync::Arc;
 use tower::ServiceBuilder;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::CorsLayer;
 
 /// Init router
 pub async fn init(backend: &Backend) -> Router {
     // Set up CORS layer
+    let frontend_origin = HeaderValue::from_static("http://127.0.0.1:5500");
+
     let cors_layer = CorsLayer::new()
-        .allow_origin(Any) // Open access to selected route
-        .allow_methods(vec![Method::GET, Method::POST])
-        .allow_headers(vec![header::CONTENT_TYPE]);
+        // For credentialed requests, the origin must be explicit, not `*`
+        .allow_origin(frontend_origin)
+        .allow_methods(vec![Method::GET, Method::POST, Method::OPTIONS])
+        // With credentials, we cannot use wildcard headers; list what the frontend sends.
+        .allow_headers(vec![
+            axum::http::header::CONTENT_TYPE,
+            axum::http::header::ACCEPT,
+        ])
+        .allow_credentials(true);
 
     // Set up session layer
     let session_store = PgSessionStore::new(&backend.state.config.session_db_config)
@@ -39,11 +46,14 @@ pub async fn init(backend: &Backend) -> Router {
         .route("/logout", post(apis::logout))
         .route("/chat", post(apis::get_chat))
         .route("/chat/send_text", post(apis::send_text_message))
-        .route("/chat/send_image", post(apis::send_image_message).layer(DefaultBodyLimit::max(10 * 1024 * 1024)))
+        .route(
+            "/chat/send_image",
+            post(apis::send_image_message).layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
         .route("/chat/history", get(apis::get_chat_history))
         .route("/chat/image/{msg_id}", get(apis::get_chat_image))
-        .route("/chat/mark_read", post(apis::mark_chat_read)) 
-        .route("/chat/unread_summary", get(apis::get_unread_summary)) 
+        .route("/chat/mark_read", post(apis::mark_chat_read))
+        .route("/chat/unread_summary", get(apis::get_unread_summary))
         .route("/ws", get(ws::ws_handler))
         .with_state(Arc::clone(&backend.state))
         .layer(ServiceBuilder::new().layer(cors_layer).layer(auth_layer))

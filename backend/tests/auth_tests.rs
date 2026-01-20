@@ -1,0 +1,99 @@
+use axum::{
+    body::Body,
+    http::{self, Request, StatusCode},
+};
+use http_body_util::BodyExt;
+use serde_json::json;
+use tower::ServiceExt;
+
+mod common;
+
+use common::{login, setup_test_app};
+
+#[tokio::test]
+async fn test_login_flow() {
+    let (app, _) = setup_test_app().await;
+
+    // --- STEP 1: LOGIN ---
+    let login_payload = json!({
+        "email": "dummy@example.com",
+        "password": "password_hash123"
+    });
+
+    let cookie = login(&app, login_payload).await;
+
+    // --- STEP 2: GET ME (Authenticated) ---
+    let me_req = Request::builder()
+        .method(http::Method::GET)
+        .uri("/me")
+        // Attach the cookie we just received
+        .header(http::header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap();
+
+    let me_res = app.clone().oneshot(me_req).await.unwrap();
+    assert_eq!(me_res.status(), StatusCode::OK);
+
+    let body_bytes = me_res.into_body().collect().await.unwrap().to_bytes();
+    let body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
+
+    // Verify that the user object is present in the response
+    assert!(
+        body.get("user").is_some(),
+        "User should be logged in and returned"
+    );
+    assert_eq!(body["user"]["email"], "dummy@example.com");
+
+    // --- STEP 3: GET ME (Unauthenticated/No Cookie) ---
+    let anon_req = Request::builder()
+        .method(http::Method::GET)
+        .uri("/me")
+        .body(Body::empty())
+        .unwrap();
+
+    let anon_res = app.oneshot(anon_req).await.unwrap();
+    assert_eq!(anon_res.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn test_llm_flow() {
+    let (app, _) = setup_test_app().await;
+
+    // --- STEP 1: LOGIN ---
+    let login_payload = json!({
+        "email": "dummy@example.com",
+        "password": "password_hash123"
+    });
+
+    let cookie = login(&app, login_payload).await;
+
+    let payload = json!({
+        "messages": [
+            { "role": "system", "content": "You are a helpful assistant." },
+            { "role": "user", "content": "你好" }
+        ]
+    });
+    let body = Body::from(serde_json::to_vec(&payload).unwrap());
+
+    // --- STEP 2: CALL LLM ---
+    let llm_req = Request::builder()
+        .method(http::Method::POST)
+        .uri("/chat")
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .header(http::header::COOKIE, cookie)
+        .body(body)
+        .unwrap();
+
+    let llm_res = app.clone().oneshot(llm_req).await.unwrap();
+    let status = llm_res.status();
+
+    let body_bytes = llm_res.into_body().collect().await.unwrap().to_bytes();
+    let body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap_or_default();
+
+    if status != StatusCode::OK {
+        tracing::error!("LLM call failed with status {}: {:?}", status, body);
+        panic!("LLM call failed with status {}. Body: {:?}", status, body);
+    }
+    tracing::info!("LLM call succeeded with status {}: {:?}", status, body);
+}
+

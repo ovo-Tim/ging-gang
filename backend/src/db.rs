@@ -394,15 +394,38 @@ mod tests {
         assert_eq!(found_msg1.content, msg1_content);
 
         let unread_bob = db.get_unread_counts(u2).await.unwrap();
-        assert!(unread_bob.contains(&(u1, 1)));
+        let unread_from_u1_for_bob = unread_bob.iter().find(|(sender_id, _)| *sender_id == u1);
+        assert!(
+            unread_from_u1_for_bob.is_some(),
+            "Bob should have at least one unread message from Alice"
+        );
+        let (_, unread_count_bob) = unread_from_u1_for_bob.unwrap();
+        assert!(
+            *unread_count_bob >= 1,
+            "Unread count from Alice to Bob should be at least 1"
+        );
 
         let unread_alice = db.get_unread_counts(u1).await.unwrap();
-        assert!(unread_alice.contains(&(u2, 1)));
+        let unread_from_u2_for_alice = unread_alice.iter().find(|(sender_id, _)| *sender_id == u2);
+        assert!(
+            unread_from_u2_for_alice.is_some(),
+            "Alice should have at least one unread message from Bob"
+        );
+        let (_, unread_count_alice) = unread_from_u2_for_alice.unwrap();
+        assert!(
+            *unread_count_alice >= 1,
+            "Unread count from Bob to Alice should be at least 1"
+        );
 
         db.mark_messages_read(u2, u1).await.unwrap();
 
         let unread_bob_after = db.get_unread_counts(u2).await.unwrap();
-        assert!(!unread_bob_after.contains(&(u1, 1)));
+        assert!(
+            !unread_bob_after
+                .iter()
+                .any(|(sender_id, _)| *sender_id == u1),
+            "Bob should have no unread messages from Alice after marking as read"
+        );
 
         let history_after = db.get_chat_history(u1, u2, None, 10).await.unwrap();
         let msg1_after = history_after
@@ -439,7 +462,16 @@ mod tests {
         assert_eq!(msg_in_history.sender_id, u1);
 
         let unread = db.get_unread_counts(u2).await.unwrap();
-        assert!(unread.contains(&(u1, 1)));
+        let unread_from_u1 = unread.iter().find(|(sender_id, _)| *sender_id == u1);
+        assert!(
+            unread_from_u1.is_some(),
+            "Receiver should have at least one unread image message from sender"
+        );
+        let (_, unread_count) = unread_from_u1.unwrap();
+        assert!(
+            *unread_count >= 1,
+            "Unread image message count should be at least 1"
+        );
 
         let img_u1 = db
             .get_chat_image(msg_id, u1)

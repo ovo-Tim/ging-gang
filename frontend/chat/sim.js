@@ -1,4 +1,5 @@
-const DEBUGGING = true;
+const DEBUGGING = false;
+const DEBUGGING2 = true;
 
 // Get server config from global variable (set by config.js)
 const SERVER_CONFIG = window.SERVER_CONFIG;
@@ -226,6 +227,39 @@ function getWsUrl() {
     return `ws://${host}${port ? `:${port}` : ''}/msg_handle_ws`;
 }
 
+function getHttpBaseUrl() {
+    // Prefer explicit host/port to ensure cookies flow with same origin.
+    const host = SERVER_CONFIG?.host;
+    const port = SERVER_CONFIG?.port;
+    if (host) return `http://${host}${port ? `:${port}` : ''}`;
+    if (SERVER_CONFIG?.baseUrl) return String(SERVER_CONFIG.baseUrl).replace(/\/+$/, '');
+    throw new Error('SERVER_CONFIG.host (or SERVER_CONFIG.baseUrl) is not defined');
+}
+
+/**
+ * If not debugging, set `self_id` from `GET [host]/me` which returns `{ user: number }`.
+ * @returns {Promise<number>}
+ */
+export async function init_self_id() {
+    if (DEBUGGING) return self_id;
+
+    const response = await fetch(`${getHttpBaseUrl()}/me`, {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+    });
+    if (!response.ok) {
+        throw new Error(`GET /me failed: ${response.status}`);
+    }
+    const data = await response.json();
+    const next = data?.user.id;
+    if (typeof next !== 'number') {
+        throw new Error(`GET /me returned invalid payload; expected { user: number }`);
+    }
+    self_id = next;
+    return self_id;
+}
+
 function ensureWebSocket() {
     if (wsReadyPromise) return wsReadyPromise;
     wsReadyPromise = new Promise((resolve, reject) => {
@@ -344,7 +378,7 @@ export class Contact {
      */
     constructor(options) {
         this.id = options.id;
-        this.name = options.name;
+        this.name = options.name || options.nickname;
         this.distance = options.distance || Infinity;
         this.description = options.description || '';
         this.pfp_url = options.pfp_url || null;
@@ -380,19 +414,29 @@ export class Contact {
 export async function get_contacts() {
     let friends = [], pending = [];
     if (!DEBUGGING) {
-        let res = await requestExampleSite(`contacts`);
-        friends = res.friends;
-        pending = res.pending;
+        let res = await requestExampleSite(`friends`);
+        friends = res.friends || [];
+        pending = res.pending || [];
+        console.log(res);
+        friends = friends.map((v) => {
+            return new Contact(v);
+        });
+        pending = pending.map((v) => {
+            return new Contact(v);
+        });
     } else {
         friends = simulatedEnvironment.friends;
         pending = simulatedEnvironment.pending;
     }
     refresh_pending_contacts();
-    return { friends, pending };
+    return {
+        friends,
+        pending
+    };
 }
 
 export async function search_new() {
-    const data = DEBUGGING ? simulatedEnvironment.searchContacts() : await requestExampleSite('search_new');
+    const data = DEBUGGING2 ? simulatedEnvironment.searchContacts() : await requestExampleSite('search_new');
     return data.map(contact => new Contact(contact));
 }
 
@@ -427,36 +471,55 @@ export async function get_messages(contactId) {
     if (DEBUGGING) {
         return simulatedEnvironment.get_messages(contactId);
     } else {
+        // Always fetch the latest chat history over HTTP.
+        // The previous implementation only fetched once and then returned a cached in-memory array,
+        // which makes newly sent messages invisible until a full page refresh.
+        //
+        // We still establish WS (if your backend uses it for other realtime events), but history is HTTP.
         await ensureWebSocket();
-        if (!wsMessagesByContact.has(contactId)) wsMessagesByContact.set(contactId, []);
 
-        // If we haven't loaded history for this contact yet, request it over WS.
-        if (!wsLoadedContactIds.has(contactId)) {
-            try {
-                // Support a few likely server shapes.
-                // The screenshot indicates the backend now expects an OpenAI-style `messages` array,
-                // so the server response we handle is also `messages: [...]`.
-                const result = await wsSendRequest({
-                    type: 'get_messages',
-                    contact_id: contactId,
-                }, 4000);
+        try {
+            const url = new URL(`${SERVER_CONFIG.baseUrl}/chat/history`);
+            url.searchParams.set('target_user_id', String(contactId));
+            // Cache-bust to avoid browser/proxy returning a cached response.
+            url.searchParams.set('_ts', String(Date.now()));
 
-                const extracted = extractOpenAiMessagesEnvelope(result);
-                if (extracted?.messages && typeof extracted?.contactId === 'number') {
-                    storeOpenAiMessagesAsChat(extracted.contactId, extracted.messages);
-                } else {
-                    // Mark loaded to avoid hammering WS if backend doesn't support this request.
-                    wsLoadedContactIds.add(contactId);
-                }
-            } catch (err) {
-                // If the backend doesn't support WS history fetching, don't hard-fail the UI.
-                console.warn('WS get_messages request failed; using cached-only mode', err);
-                wsLoadedContactIds.add(contactId);
+            const response = await fetch(url.toString(), {
+                method: 'GET',
+                credentials: 'include',
+                cache: 'no-store',
+            });
+            if (!response.ok) {
+                throw new Error(`Request failed: ${response.status}`);
             }
-        }
+            const result = await response.json();
 
-        // Return a shallow copy to avoid external mutation
-        return [...wsMessagesByContact.get(contactId)];
+            const messageArray = Array.isArray(result?.messages) ? result.messages : [];
+            const arr = [];
+            for (const m of messageArray) {
+                if (!m) continue;
+                arr.push(new Message({
+                    date: typeof m?.date === 'number'
+                        ? m.date
+                        : (m?.created_at ? Date.parse(m.created_at) : Date.now()),
+                    data: m?.data ?? m?.content ?? '',
+                    user_id: typeof m?.user_id === 'number'
+                        ? m.user_id
+                        : (typeof m?.sender_id === 'number' ? m.sender_id : contactId),
+                }));
+            }
+            arr.sort((a, b) => (a.date || 0) - (b.date || 0));
+            console.log(arr);
+            // Keep a cache for anything else in the app that uses it, but don't use it to suppress HTTP.
+            wsMessagesByContact.set(contactId, arr);
+            wsLoadedContactIds.add(contactId);
+            return [...arr];
+        } catch (err) {
+            // If HTTP fails, fall back to whatever we have in memory (if any).
+            console.warn('HTTP get_messages request failed; falling back to cached messages', err);
+            if (!wsMessagesByContact.has(contactId)) wsMessagesByContact.set(contactId, []);
+            return [...wsMessagesByContact.get(contactId)];
+        }
     }
 }
 
@@ -464,18 +527,18 @@ export async function get_messages(contactId) {
  *
  * @param {number} contactId
  * @param {string} data
- * @returns {Promise<{success: boolean}>}
+ * @returns {Promise<{msg: string, message_id: number}>}
  */
 export async function send_message(contactId, data) {
     if (DEBUGGING) {
         return simulatedEnvironment.send_message(contactId, data);
     } else {
-        const response = await fetch(`${SERVER_CONFIG.baseUrl}/send_message`, {
+        const response = await fetch(`${SERVER_CONFIG.baseUrl}/chat/send_text`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ contactId, data }),
+            body: JSON.stringify({ receiver_id: contactId, content: data }),
             credentials: 'include'
         });
         if (!response.ok) {
@@ -494,9 +557,11 @@ export function get_pending_contact_ids() {
 
 export { DEBUGGING, pfps, pfps_status };
 
-setInterval(() => {
-    simulatedEnvironment.recieve_message(test_people[1].id, [`a`, `b`, `c`, `d`][Math.trunc(Math.random() * 4)]);
-}, 2000);
-for (let i = 0; i < 50; ++i) {
-    simulatedEnvironment.recieve_message(test_people[1].id, `no idea * ` + i.toString());
+if(DEBUGGING && DEBUGGING2){
+    setInterval(() => {
+        simulatedEnvironment.recieve_message(test_people[1].id, [`a`, `b`, `c`, `d`][Math.trunc(Math.random() * 4)]);
+    }, 2000);
+    for (let i = 0; i < 50; ++i) {
+        simulatedEnvironment.recieve_message(test_people[1].id, `no idea * ` + i.toString());
+    }
 }

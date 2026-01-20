@@ -1,4 +1,4 @@
-import { Contact, get_contacts, search_new, pfps, pfps_status, add_to_pending, get_pending_contact_ids, get_messages, send_message, self_id } from './sim.js';
+import { Contact, get_contacts, search_new, pfps, pfps_status, add_to_pending, get_pending_contact_ids, get_messages, send_message, self_id, init_self_id } from './sim.js';
 
 const /** @type {HTMLDivElement} */ left_panel = document.querySelector('.left_panel');
 const /** @type {HTMLDivElement} */ contact_list = document.querySelector('#contact-list');
@@ -254,8 +254,15 @@ function format_time_elapsed(timestamp) {
 }
 
 // Initialize contacts on load
-update_left_panel();
-render_contact_list();
+(async () => {
+    try {
+        await init_self_id();
+    } catch (err) {
+        console.warn('Failed to initialize self_id from /me; defaulting to 0', err);
+    }
+    update_left_panel();
+    render_contact_list();
+})();
 
 friends_tab_btn?.addEventListener('click', () => set_active_contacts_view('friends'));
 pending_tab_btn?.addEventListener('click', () => set_active_contacts_view('pending'));
@@ -608,7 +615,7 @@ async function update_mid_panel(clear_only=false){
     if(selected_userId === null)
         return;
     let bottom = scroll_at_bottom();
-    console.log(mid_panel_new_chat.style.display);
+    console.log(`get meesages`);
     const data = await get_messages(selected_userId);
     for(let i = 0; i < data.length; ++i){
         let /** @type {HTMLDivElement} */ node = null;

@@ -34,5 +34,3 @@ async fn get_embedding_returns_parsed_vector() {
     // Verify that we received exactly the vector from the mocked response
     assert_eq!(embedding, vec![1.0_f32, 2.0_f32, 3.5_f32]);
 }
-
-

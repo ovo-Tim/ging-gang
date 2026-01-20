@@ -3,6 +3,7 @@ pub mod auth;
 pub mod conf;
 pub mod db;
 pub mod embedding;
+pub mod get_user_description;
 pub mod llm;
 pub mod msg_handler;
 pub mod pg_session_store;

@@ -1,4 +1,4 @@
-use crate::auth::{User, ChatMessage};
+use crate::auth::{ChatMessage, User};
 use crate::conf;
 use tokio_postgres::Error;
 
@@ -43,7 +43,7 @@ pub trait DBTraits: Sized {
         user_a: i32,
         user_b: i32,
         last_id: Option<i64>,
-        limit: i64
+        limit: i64,
     ) -> impl Future<Output = Result<Vec<ChatMessage>, Error>> + Send;
 
     fn check_is_friend(
@@ -60,18 +60,27 @@ pub trait DBTraits: Sized {
 
     fn mark_messages_read(
         &self,
-        receiver_id: i32, 
-        sender_id: i32
+        receiver_id: i32,
+        sender_id: i32,
     ) -> impl Future<Output = Result<(), Error>> + Send;
 
     fn get_unread_counts(
         &self,
-        user_id: i32
+        user_id: i32,
     ) -> impl Future<Output = Result<Vec<(i32, i64)>, Error>> + Send;
 
     fn add_friend(
         &self,
         user_a: i32,
         user_b: i32,
+    ) -> impl Future<Output = Result<(), Error>> + Send;
+
+    fn set_user_description(
+        &self,
+        user_id: i32,
+        main_description: &str,
+        personality: &str,
+        hobbies: &str,
+        profession_interests: &str,
     ) -> impl Future<Output = Result<(), Error>> + Send;
 }

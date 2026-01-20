@@ -45,6 +45,7 @@ pub async fn init(backend: &Backend) -> Router {
         .route("/login", post(apis::login))
         .route("/logout", post(apis::logout))
         .route("/chat", post(apis::get_chat))
+        .route("/user/description", post(apis::get_user_description))
         .route("/chat/send_text", post(apis::send_text_message))
         .route(
             "/chat/send_image",

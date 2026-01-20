@@ -32,11 +32,17 @@ pub struct EmbeddingModelConfig {
 }
 
 #[derive(Debug, Deserialize, Clone)]
+pub struct GetUserDescriptionConfig {
+    pub prompt_path: String,
+}
+
+#[derive(Debug, Deserialize, Clone)]
 pub struct Config {
     pub db_config: DbConfig,
     pub session_db_config: SessionDbConfig,
     pub embedding_model_config: EmbeddingModelConfig,
     pub llms_config: LlmsConfig,
+    pub get_user_description_config: GetUserDescriptionConfig,
 }
 
 impl Config {

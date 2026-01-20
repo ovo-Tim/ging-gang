@@ -1,4 +1,4 @@
-use crate::auth::{User, ChatMessage};
+use crate::auth::{ChatMessage, User};
 use crate::conf;
 use crate::traits::db_traits::DBTraits;
 use tokio_postgres::{Error, NoTls};
@@ -16,6 +16,7 @@ const DB_CREATE_IMAGE_MSG_SQL: &str = include_str!("sql/create_image_message.sql
 const DB_GET_CHAT_HISTORY_SQL: &str = include_str!("sql/get_chat_history.sql");
 const DB_GET_CHAT_IMAGE_SQL: &str = include_str!("sql/get_chat_image.sql");
 const DB_CHECK_FRIEND_SQL: &str = include_str!("sql/check_friend.sql");
+const DB_SET_USER_DESCRIPTION_SQL: &str = include_str!("sql/set_user_description.sql");
 const SQL_ADD_FRIEND: &str = "
     INSERT INTO user_friends (user_a_id, user_b_id, status)
     VALUES ($1, $2, 'Friends')
@@ -109,7 +110,10 @@ impl DBTraits for Db {
     ) -> Result<i64, Error> {
         let row = self
             .client
-            .query_one(DB_CREATE_TEXT_MSG_SQL, &[&sender_id, &receiver_id, &content])
+            .query_one(
+                DB_CREATE_TEXT_MSG_SQL,
+                &[&sender_id, &receiver_id, &content],
+            )
             .await?;
         Ok(row.get("message_id"))
     }
@@ -133,7 +137,6 @@ impl DBTraits for Db {
         Ok(msg_id)
     }
 
-
     async fn check_is_friend(&self, user_id_1: i32, user_id_2: i32) -> Result<bool, Error> {
         let (id_a, id_b) = if user_id_1 < user_id_2 {
             (user_id_1, user_id_2)
@@ -149,7 +152,11 @@ impl DBTraits for Db {
         Ok(row.is_some())
     }
 
-    async fn get_chat_image(&self, message_id: i64, request_user_id: i32) -> Result<Option<(Vec<u8>, String)>, Error> {
+    async fn get_chat_image(
+        &self,
+        message_id: i64,
+        request_user_id: i32,
+    ) -> Result<Option<(Vec<u8>, String)>, Error> {
         let row = self
             .client
             .query_opt(DB_GET_CHAT_IMAGE_SQL, &[&message_id, &request_user_id])
@@ -197,11 +204,7 @@ impl DBTraits for Db {
         Ok(messages)
     }
 
-    async fn mark_messages_read(
-        &self,
-        receiver_id: i32,
-        sender_id: i32,
-    ) -> Result<(), Error> {
+    async fn mark_messages_read(&self, receiver_id: i32, sender_id: i32) -> Result<(), Error> {
         self.client
             .execute(DB_MARK_READ_SQL, &[&receiver_id, &sender_id])
             .await?;
@@ -231,6 +234,30 @@ impl DBTraits for Db {
 
         self.client
             .execute(SQL_ADD_FRIEND, &[&id_min, &id_max])
+            .await?;
+
+        Ok(())
+    }
+
+    async fn set_user_description(
+        &self,
+        user_id: i32,
+        main_description: &str,
+        personality: &str,
+        hobbies: &str,
+        profession_interests: &str,
+    ) -> Result<(), Error> {
+        self.client
+            .execute(
+                DB_SET_USER_DESCRIPTION_SQL,
+                &[
+                    &user_id,
+                    &main_description,
+                    &personality,
+                    &hobbies,
+                    &profession_interests,
+                ],
+            )
             .await?;
 
         Ok(())
@@ -373,12 +400,15 @@ mod tests {
         assert!(unread_alice.contains(&(u2, 1)));
 
         db.mark_messages_read(u2, u1).await.unwrap();
-        
+
         let unread_bob_after = db.get_unread_counts(u2).await.unwrap();
         assert!(!unread_bob_after.contains(&(u1, 1)));
-        
+
         let history_after = db.get_chat_history(u1, u2, None, 10).await.unwrap();
-        let msg1_after = history_after.iter().find(|m| m.message_id == msg1_id).unwrap();
+        let msg1_after = history_after
+            .iter()
+            .find(|m| m.message_id == msg1_id)
+            .unwrap();
         assert_eq!(msg1_after.is_read, true);
     }
 
@@ -430,7 +460,10 @@ mod tests {
             .get_chat_image(msg_id, u3)
             .await
             .expect("Database query failed");
-        assert!(img_u3.is_none(), "Unrelated user should NOT be able to view image");
+        assert!(
+            img_u3.is_none(),
+            "Unrelated user should NOT be able to view image"
+        );
 
         let missing_img = db.get_chat_image(99999999, u1).await.unwrap();
         assert!(missing_img.is_none());

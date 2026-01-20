@@ -182,54 +182,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_llm_flow_with_prompt_backward_compat() {
-        let (app, _) = setup_test_app().await;
-
-        // --- STEP 1: LOGIN ---
-        let login_payload = serde_json::json!({
-            "email": "dummy@example.com",
-            "password": "password_hash123"
-        });
-
-        let cookie = login(&app, login_payload).await;
-
-        // Old single-prompt format should still be accepted
-        let payload = serde_json::json!({ "prompt": "你好" });
-        let body = Body::from(serde_json::to_vec(&payload).unwrap());
-
-        let llm_req = Request::builder()
-            .method(http::Method::POST)
-            .uri("/chat")
-            .header(http::header::CONTENT_TYPE, "application/json")
-            .header(http::header::COOKIE, cookie)
-            .body(body)
-            .unwrap();
-
-        let llm_res = app.clone().oneshot(llm_req).await.unwrap();
-        let status = llm_res.status();
-
-        let body_bytes = llm_res.into_body().collect().await.unwrap().to_bytes();
-        let body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap_or_default();
-
-        if status != StatusCode::OK {
-            tracing::error!(
-                "LLM (prompt) call failed with status {}: {:?}",
-                status,
-                body
-            );
-            panic!(
-                "LLM (prompt) call failed with status {}. Body: {:?}",
-                status, body
-            );
-        }
-        tracing::info!(
-            "LLM (prompt) call succeeded with status {}: {:?}",
-            status,
-            body
-        );
-    }
-
-    #[tokio::test]
     async fn test_chat_api_flow() {
         let (app, state) = setup_test_app().await;
 

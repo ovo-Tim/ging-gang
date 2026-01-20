@@ -1,4 +1,5 @@
 use crate::auth::ChatMessage;
+use crate::get_user_description::{GetUserDescription, GetUserDescriptionState};
 use crate::state;
 use crate::state::WsEvent;
 use crate::state::{Backend, Credentials};
@@ -140,44 +141,67 @@ pub async fn get_chat(
             .into_response();
     }
 
-    // Prefer explicit messages array if provided; fall back to single prompt
-    let messages: Vec<Value> = if let Some(msgs) = req.get("messages").and_then(|v| v.as_array()) {
-        let mut built = Vec::with_capacity(msgs.len());
-        for (idx, m) in msgs.iter().enumerate() {
-            let role = m.get("role").and_then(|v| v.as_str());
-            let content = m.get("content").and_then(|v| v.as_str());
-            if role.is_none() || content.is_none() {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(json!({
-                        "error": format!("Invalid message at index {}: 'role' and 'content' are required", idx)
-                    })),
-                )
-                    .into_response();
-            }
-            built.push(json!({
-                "role": role.unwrap(),
-                "content": content.unwrap(),
-            }));
-        }
-        built
-    } else if let Some(p) = req.get("prompt").and_then(|v| v.as_str()) {
-        vec![json!({
-            "role": "user",
-            "content": p,
-        })]
-    } else {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({"error": "Either 'messages' or 'prompt' must be provided"})),
-        )
-            .into_response();
+    let messages = match extract_messages_from_request(&req) {
+        Ok(msgs) => msgs,
+        Err(err) => return err.into_response(),
     };
 
     match state.llm.get_chat(messages).await {
         Ok(resp) => Json(json!({"resp": resp})).into_response(),
         Err(e) => {
             warn!("Error occurred in get_chat: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": e.to_string()})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn get_user_description(
+    State(state): State<Arc<state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<Value>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    let messages = match extract_messages_from_request(&req) {
+        Ok(msgs) => msgs,
+        Err(err) => return err.into_response(),
+    };
+
+    let get_desc = GetUserDescription::new(&state.config.get_user_description_config);
+
+    match get_desc.get_description(user.id, messages, &state).await {
+        Ok(GetUserDescriptionState::Chatting(reply)) => (
+            StatusCode::OK,
+            Json(json!({
+                "status": "chatting",
+                "assistant_message": reply,
+                "finished": false
+            })),
+        )
+            .into_response(),
+        Ok(GetUserDescriptionState::Finished) => (
+            StatusCode::OK,
+            Json(json!({
+                "status": "finished",
+                "finished": true
+            })),
+        )
+            .into_response(),
+        Err(e) => {
+            warn!("Error in get_user_description: {}", e);
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": e.to_string()})),
@@ -493,6 +517,43 @@ pub async fn get_unread_summary(
             (StatusCode::INTERNAL_SERVER_ERROR, "Db error").into_response()
         }
     }
+}
+
+fn extract_messages_from_request(req: &Value) -> Result<Vec<Value>, (StatusCode, Json<Value>)> {
+    let msgs = req
+        .get("messages")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "error": "Field 'messages' (array of {role, content}) is required"
+                })),
+            )
+        })?;
+
+    let mut built = Vec::with_capacity(msgs.len());
+    for (idx, m) in msgs.iter().enumerate() {
+        let role = m.get("role").and_then(|v| v.as_str());
+        let content = m.get("content").and_then(|v| v.as_str());
+        if role.is_none() || content.is_none() {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "error": format!(
+                        "Invalid message at index {}: 'role' and 'content' are required",
+                        idx
+                    )
+                })),
+            ));
+        }
+        built.push(json!({
+            "role": role.unwrap(),
+            "content": content.unwrap(),
+        }));
+    }
+
+    Ok(built)
 }
 
 async fn try_push_message(state: &Arc<crate::state::State>, receiver_id: i32, msg: ChatMessage) {

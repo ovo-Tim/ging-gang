@@ -11,3 +11,6 @@ api_url = "127.0.0.1:8080"
 llms = [
     { name = "qwen-plus", api_url = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", api_key = "sk-bd83f9df6ce14c86bfba033a92ce646f" },
 ]
+
+[get_user_description_config]
+prompt_path = "prompts/get_description.txt"

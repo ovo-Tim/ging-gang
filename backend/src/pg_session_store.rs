@@ -160,8 +160,6 @@ impl SessionStore for PgSessionStore {
     async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
         let client = self.client.as_ref();
 
-        info!("Loading session: {}", session_id.to_string());
-
         let row = client
             .query_opt(LOAD_SESSION_SQL, &[&session_id.to_string()])
             .await

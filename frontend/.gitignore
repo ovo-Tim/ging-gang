@@ -1,0 +1,6 @@
+# Development files
+*.log
+.DS_Store
+
+# Environment-specific config (if you create one)
+config.local.js

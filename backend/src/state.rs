@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::error::Error;
 use std::sync::{Arc, Mutex};
-use tokio::sync::{mpsc, RwLock};
+use tokio::sync::{RwLock, mpsc};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", content = "data")]

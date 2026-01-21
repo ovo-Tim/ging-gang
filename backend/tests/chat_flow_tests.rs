@@ -2,7 +2,6 @@ use axum::{
     body::Body,
     http::{self, Request, StatusCode},
 };
-use backend::state::UserDescriptionStreamState;
 use backend::traits::db_traits::DBTraits;
 use http_body_util::BodyExt;
 use serde_json::json;

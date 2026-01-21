@@ -1,6 +1,7 @@
 use crate::auth::{User, ChatMessage};
 use crate::conf::Config;
 use crate::db::Db;
+use crate::embedding::EmbeddingModel;
 use crate::llm::Llm;
 use crate::pg_session_store::PgSessionStore;
 use crate::traits::db_traits::DBTraits;
@@ -23,6 +24,7 @@ pub struct State {
     pub db: Db,
     pub session_store: PgSessionStore,
     pub llm: Llm,
+    pub embedding_model: EmbeddingModel,
     pub active_users: Arc<RwLock<HashMap<i32, mpsc::UnboundedSender<WsEvent>>>>,
 }
 
@@ -33,11 +35,13 @@ impl State {
         db.init().await?;
         let session_store = PgSessionStore::new(&conf.session_db_config).await?;
         let llm = Llm::new(conf.llms_config.clone());
+        let embedding_model = EmbeddingModel::new(conf.embedding_model_config.clone());
         Ok(Self {
             config: conf,
             db,
             session_store,
             llm,
+            embedding_model,
             active_users: Arc::new(RwLock::new(HashMap::new())),
         })
     }

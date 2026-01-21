@@ -11,7 +11,7 @@ impl EmbeddingModel {
     pub fn new(conf: conf::EmbeddingModelConfig) -> Self {
         Self {
             client: Client::new(),
-            conf: conf.clone(),
+            conf,
         }
     }
     pub async fn get_embedding(&self, text: &str) -> Result<Vec<f32>, Box<dyn Error>> {

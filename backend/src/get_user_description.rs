@@ -71,6 +71,39 @@ impl GetUserDescription {
             )
             .await?;
 
+        // Generate and persist embeddings for each description section.
+        let main_embedding = state
+            .embedding_model
+            .get_embedding(overall.trim())
+            .await?;
+        let personality_embedding = state
+            .embedding_model
+            .get_embedding(personality.trim())
+            .await?;
+        let hobbies_embedding = state
+            .embedding_model
+            .get_embedding(hobbies.trim())
+            .await?;
+        let profession_embedding = state
+            .embedding_model
+            .get_embedding(profession_interests.trim())
+            .await?;
+
+        state
+            .db
+            .set_user_main_vector(user_id, &main_embedding)
+            .await?;
+
+        state
+            .db
+            .set_user_other_vectors(
+                user_id,
+                &personality_embedding,
+                &hobbies_embedding,
+                &profession_embedding,
+            )
+            .await?;
+
         Ok(GetUserDescriptionState::Finished)
     }
 }

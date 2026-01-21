@@ -17,6 +17,8 @@ const DB_GET_CHAT_HISTORY_SQL: &str = include_str!("sql/get_chat_history.sql");
 const DB_GET_CHAT_IMAGE_SQL: &str = include_str!("sql/get_chat_image.sql");
 const DB_CHECK_FRIEND_SQL: &str = include_str!("sql/check_friend.sql");
 const DB_SET_USER_DESCRIPTION_SQL: &str = include_str!("sql/set_user_description.sql");
+const DB_SET_USER_MAIN_VECTOR_SQL: &str = include_str!("sql/set_user_main_vector.sql");
+const DB_SET_USER_OTHER_VECTORS_SQL: &str = include_str!("sql/set_user_other_vectors.sql");
 const SQL_ADD_FRIEND: &str = "
     INSERT INTO user_friends (user_a_id, user_b_id, status)
     VALUES ($1, $2, 'Friends')
@@ -29,6 +31,19 @@ const DB_GET_FRIEND_LIST_SQL: &str = include_str!("sql/get_friend_list.sql");
 
 pub struct Db {
     client: tokio_postgres::Client,
+}
+
+fn vec_to_pgvector_literal(vec: &[f32]) -> String {
+    let mut s = String::from('[');
+    for (i, v) in vec.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        // Use default f32 formatting; PostgreSQL vector accepts comma-separated floats.
+        s.push_str(&format!("{}", v));
+    }
+    s.push(']');
+    s
 }
 
 impl DBTraits for Db {
@@ -258,6 +273,44 @@ impl DBTraits for Db {
                     &hobbies,
                     &profession_interests,
                 ],
+            )
+            .await?;
+
+        Ok(())
+    }
+
+    async fn set_user_main_vector(
+        &self,
+        user_id: i32,
+        main_vector: &[f32],
+    ) -> Result<(), Error> {
+        let main_vector_str = vec_to_pgvector_literal(main_vector);
+
+        self.client
+            .execute(
+                DB_SET_USER_MAIN_VECTOR_SQL,
+                &[&user_id, &main_vector_str],
+            )
+            .await?;
+
+        Ok(())
+    }
+
+    async fn set_user_other_vectors(
+        &self,
+        user_id: i32,
+        personality_vector: &[f32],
+        hobbies_vector: &[f32],
+        profession_interests_vector: &[f32],
+    ) -> Result<(), Error> {
+        let personality_str = vec_to_pgvector_literal(personality_vector);
+        let hobbies_str = vec_to_pgvector_literal(hobbies_vector);
+        let profession_str = vec_to_pgvector_literal(profession_interests_vector);
+
+        self.client
+            .execute(
+                DB_SET_USER_OTHER_VECTORS_SQL,
+                &[&user_id, &personality_str, &hobbies_str, &profession_str],
             )
             .await?;
 

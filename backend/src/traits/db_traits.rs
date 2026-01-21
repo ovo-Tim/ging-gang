@@ -84,6 +84,20 @@ pub trait DBTraits: Sized {
         profession_interests: &str,
     ) -> impl Future<Output = Result<(), Error>> + Send;
 
+    fn set_user_main_vector(
+        &self,
+        user_id: i32,
+        main_vector: &[f32],
+    ) -> impl Future<Output = Result<(), Error>> + Send;
+
+    fn set_user_other_vectors(
+        &self,
+        user_id: i32,
+        personality_vector: &[f32],
+        hobbies_vector: &[f32],
+        profession_interests_vector: &[f32],
+    ) -> impl Future<Output = Result<(), Error>> + Send;
+
     fn get_friend_list(
         &self,
         user_id: i32,

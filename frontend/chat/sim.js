@@ -4,8 +4,8 @@ const DEBUGGING2 = false;
 // Get server config from global variable (set by config.js)
 const SERVER_CONFIG = window.SERVER_CONFIG;
 
-const /** @type {Map<number, HTMLImageElement>} */ pfps = new Map();
-const /** @type {Map<number, 'loading' | 'ready' | 'broken'>} */ pfps_status = new Map();
+const /** @type {Map<number, HTMLImageElement>} */ profilePictures = new Map();
+const /** @type {Map<number, 'loading' | 'ready' | 'broken'>} */ profilePictureStatus = new Map();
 
 // Special LLM chatbot contact (shown like a friend)
 const BOT_CONTACT_ID = -42;
@@ -85,7 +85,7 @@ export class Message {
     }
 }
 
-const test_people = [
+const mockContacts = [
     {
         id: 0,
         name: "myself",
@@ -118,23 +118,23 @@ const test_people = [
     }
 ];
 
-export let self_id = 0;
+export let selfId = 0;
 
-const gen = (/** @type {number} */ l) => String.fromCharCode(...new Array(l).fill().map(() => 97 + Math.trunc(Math.random() * 26)));
+const generateRandomString = (/** @type {number} */ length) => String.fromCharCode(...new Array(length).fill().map(() => 97 + Math.trunc(Math.random() * 26)));
 for (let i = 0; i < 20; ++i) {
-    test_people.push({
+    mockContacts.push({
         id: 5 + i,
-        name: Math.random() > 0.5 ? gen(10) : (Math.random() > 0.2 ? `not gujiga` : `not mujica`),
+        name: Math.random() > 0.5 ? generateRandomString(10) : (Math.random() > 0.2 ? `not gujiga` : `not mujica`),
         distance: Math.exp(Math.random() * 2) - 0.5,
-        description: gen(20),
+        description: generateRandomString(20),
         pfp_url: random_pfp()
     });
 }
 
 class SimEnviron {
     constructor() {
-        this.friends = [test_people[1], test_people[2]];
-        this.pending = [test_people[3], test_people[4]];
+        this.friends = [mockContacts[1], mockContacts[2]];
+        this.pending = [mockContacts[3], mockContacts[4]];
         // Track pending contact IDs (in-memory storage for debugging mode)
         /** @type {Set<number>} */ this.pendingContactIds = new Set();
         /** @type {Map<number, Array<Message>>} */ this.chats = new Map();
@@ -142,12 +142,12 @@ class SimEnviron {
     searchContacts() {
         const data = [];
         for (let i = 0; i < 20; ++i)
-            data.push(test_people[i + 5]);
+            data.push(mockContacts[i + 5]);
         return data;
     }
     addToPending(contactId) {
         console.log(`add to pending ${contactId}`);
-        this.pending.push(test_people[contactId]);
+        this.pending.push(mockContacts[contactId]);
         return { success: true };
     }
     /**
@@ -157,14 +157,14 @@ class SimEnviron {
     send_message(other, data) {
         if (!this.chats.has(other))
             this.chats.set(other, []);
-        this.chats.get(other).push(new Message({ date: Date.now(), data: data, user_id: self_id }));
+        this.chats.get(other).push(new Message({ date: Date.now(), data: data, user_id: selfId }));
         return true;
     }
     /**
      * @param {number} other
      * @param {string} data
      */
-    recieve_message(other, data) {
+    receive_message(other, data) {
         if (!this.chats.has(other))
             this.chats.set(other, []);
         this.chats.get(other).push(new Message({ date: Date.now(), data: data, user_id: other }));
@@ -181,7 +181,7 @@ class SimEnviron {
 }
 
 const simulatedEnvironment = new SimEnviron();
-function refresh_pending_contacts() {
+function refreshPendingContacts() {
     simulatedEnvironment.pendingContactIds.clear();
     for (let f of simulatedEnvironment.pending)
         simulatedEnvironment.pendingContactIds.add(f.id);
@@ -225,7 +225,7 @@ function storeOpenAiMessagesAsChat(contactId, openAiMessages) {
         arr.push(new Message({
             date: Date.now(),
             data: m?.content || '',
-            user_id: isUser ? self_id : contactId,
+            user_id: isUser ? selfId : contactId,
         }));
     }
     wsMessagesByContact.set(contactId, arr);
@@ -300,11 +300,11 @@ function getHttpBaseUrl() {
 }
 
 /**
- * If not debugging, set `self_id` from `GET [host]/me` which returns `{ user: number }`.
+ * If not debugging, set `selfId` from `GET [host]/me` which returns `{ user: number }`.
  * @returns {Promise<number>}
  */
-export async function init_self_id() {
-    if (DEBUGGING) return self_id;
+export async function initSelfId() {
+    if (DEBUGGING) return selfId;
 
     const response = await fetch(`${getHttpBaseUrl()}/me`, {
         method: 'GET',
@@ -322,8 +322,8 @@ export async function init_self_id() {
     if (typeof next !== 'number') {
         throw new Error(`GET /me returned invalid payload; expected { user: { id: number } }`);
     }
-    self_id = next;
-    return self_id;
+    selfId = next;
+    return selfId;
 }
 
 function ensureWebSocket() {
@@ -371,7 +371,7 @@ function ensureWebSocket() {
                 const payload = parsed?.NewMessage || parsed?.payload || parsed?.data || parsed;
                 if (!payload || !payload.sender_id || !payload.receiver_id) return;
                 // Determine peer (the other participant)
-                const peerId = payload.sender_id === self_id ? payload.receiver_id : payload.sender_id;
+                const peerId = payload.sender_id === selfId ? payload.receiver_id : payload.sender_id;
                 const msg = new Message({
                     date: payload.created_at ? Date.parse(payload.created_at) : Date.now(),
                     data: payload.content || '',
@@ -422,7 +422,7 @@ async function wsSendRequest(obj, timeoutMs = 5000) {
     return p;
 }
 
-async function requestExampleSite(path) {
+async function fetchApi(path) {
     try {
         const response = await fetch(`${SERVER_CONFIG.baseUrl}/${path}`, {
             credentials: 'include',
@@ -478,7 +478,7 @@ function openAiHistoryToMessages(openAiMessages) {
         arr.push(new Message({
             date: Date.now(),
             data: m?.content || '',
-            user_id: isUser ? self_id : BOT_CONTACT_ID,
+            user_id: isUser ? selfId : BOT_CONTACT_ID,
         }));
     }
     return arr;
@@ -652,28 +652,28 @@ export class Contact {
         this.distance = options.distance || Infinity;
         this.description = options.description || '';
         this.pfp_url = options.pfp_url || null;
-        if (!pfps.has(this.id)) {
+        if (!profilePictures.has(this.id)) {
             let img = new Image();
             img.src = this.pfp_url;
-            pfps.set(this.id, img);
-            pfps_status.set(this.id, 'loading');
+            profilePictures.set(this.id, img);
+            profilePictureStatus.set(this.id, 'loading');
             img.onload = () => {
-                pfps_status.set(this.id, 'ready');
+                profilePictureStatus.set(this.id, 'ready');
             };
             img.onerror = () => {
-                pfps_status.set(this.id, 'broken');
+                profilePictureStatus.set(this.id, 'broken');
             };
         }
     }
     /**
-     * @param {number} weird_hash_mul
+     * @param {number} hashMultiplier
      */
-    get_random_generated_position(weird_hash_mul) {
+    get_random_generated_position(hashMultiplier) {
         let r = 0;
         for (let i = 0; i < this.name.length; ++i)
-            r = (r * weird_hash_mul + this.name.charCodeAt(i) * 0.6) % (Math.PI * 2);
+            r = (r * hashMultiplier + this.name.charCodeAt(i) * 0.6) % (Math.PI * 2);
         for (let i = 0; i < this.description.length; ++i)
-            r = (r * weird_hash_mul + this.description.charCodeAt(i) * 0.6) % (Math.PI * 2);
+            r = (r * hashMultiplier + this.description.charCodeAt(i) * 0.6) % (Math.PI * 2);
         return [this.distance * Math.sin(r), this.distance * Math.cos(r)];
     }
 }
@@ -681,10 +681,10 @@ export class Contact {
 /**
  * @returns {Promise<{friends: Contact[], pending: Contact[]}>}
  */
-export async function get_contacts() {
+export async function getContacts() {
     let friends = [], pending = [];
     if (!DEBUGGING) {
-        let res = await requestExampleSite(`friends`);
+        let res = await fetchApi(`friends`);
         friends = res.friends || [];
         pending = res.pending || [];
         console.log(res);
@@ -701,19 +701,19 @@ export async function get_contacts() {
     // Inject the chatbot so it appears as a friend
     const bot = getBotContact();
     friends = [bot, ...friends.filter((c) => c.id !== BOT_CONTACT_ID)];
-    refresh_pending_contacts();
+    refreshPendingContacts();
     return {
         friends,
         pending
     };
 }
 
-export async function search_new() {
+export async function searchNewContacts() {
     if (DEBUGGING2) {
         const data = simulatedEnvironment.searchContacts();
         return data.map(contact => new Contact(contact));
     } else {
-        const result = await requestExampleSite('friends/similar');
+        const result = await fetchApi('friends/similar');
         const data = Array.isArray(result?.results) ? result.results : [];
         return data.map(item => new Contact(item.user || item));
     }
@@ -723,13 +723,13 @@ export async function search_new() {
  * @param {number} contactId
  * @returns {Promise<{success: boolean}>}
  */
-export async function add_to_pending(contactId) {
+export async function addToPending(contactId) {
     if (DEBUGGING) {
         return simulatedEnvironment.addToPending(contactId);
     } else {
-        // Note: The backend doesn't have an add_to_pending endpoint yet
+        // Note: The backend doesn't have an addToPending endpoint yet
         // This is a placeholder that should be implemented on the backend
-        console.warn('add_to_pending endpoint not implemented on backend');
+        console.warn('addToPending endpoint not implemented on backend');
         throw new Error('Feature not yet implemented on backend');
     }
 }
@@ -738,7 +738,7 @@ export async function add_to_pending(contactId) {
  * @param {number} contactId
  * @returns {Promise<Array<Message>>}
 */
-export async function get_messages(contactId) {
+export async function getMessages(contactId) {
     if (contactId === BOT_CONTACT_ID) {
         if (!botState.initialized) {
             await ensureBotInitialHistory();
@@ -749,7 +749,7 @@ export async function get_messages(contactId) {
                 startBotPolling();
             }
         }
-        console.info('[bot] get_messages', {
+        console.info('[bot] getMessages', {
             historyLen: botState.history.length,
             waitingForUser: botState.waitingForUser,
             initialized: botState.initialized
@@ -818,7 +818,7 @@ export async function get_messages(contactId) {
  * @param {string} data
  * @returns {Promise<{msg: string, message_id: number}>}
  */
-export async function send_message(contactId, data) {
+export async function sendMessage(contactId, data) {
     if (contactId === BOT_CONTACT_ID) {
         await sendToBot(data);
         return { msg: 'ok', message_id: Date.now() };
@@ -849,17 +849,17 @@ export async function send_message(contactId, data) {
 /**
  * @returns {Set<number>}
  */
-export function get_pending_contact_ids() {
+export function getPendingContactIds() {
     return simulatedEnvironment.pendingContactIds;
 }
 
-export { DEBUGGING, pfps, pfps_status, BOT_CONTACT_ID };
+export { DEBUGGING, profilePictures as pfps, profilePictureStatus as pfps_status, BOT_CONTACT_ID };
 
 if (DEBUGGING && DEBUGGING2) {
     setInterval(() => {
-        simulatedEnvironment.recieve_message(test_people[1].id, [`a`, `b`, `c`, `d`][Math.trunc(Math.random() * 4)]);
+        simulatedEnvironment.receive_message(mockContacts[1].id, [`a`, `b`, `c`, `d`][Math.trunc(Math.random() * 4)]);
     }, 2000);
     for (let i = 0; i < 50; ++i) {
-        simulatedEnvironment.recieve_message(test_people[1].id, `no idea * ` + i.toString());
+        simulatedEnvironment.receive_message(mockContacts[1].id, `no idea * ` + i.toString());
     }
 }

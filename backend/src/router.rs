@@ -13,7 +13,7 @@ use tower_http::cors::CorsLayer;
 /// Init router
 pub async fn init(backend: &Backend) -> Router {
     // Set up CORS layer
-    let frontend_origin = HeaderValue::from_static("http://127.0.0.1:5500");
+    let frontend_origin = HeaderValue::from_static("http://172.16.3.241:5500");
 
     let cors_layer = CorsLayer::new()
         // For credentialed requests, the origin must be explicit, not `*`
@@ -56,6 +56,7 @@ pub async fn init(backend: &Backend) -> Router {
         .route("/chat/mark_read", post(apis::mark_chat_read))
         .route("/chat/unread_summary", get(apis::get_unread_summary))
         .route("/friends", get(apis::get_friend_list))
+        .route("/friends/similar", get(apis::get_similar_friends))
         .route("/msg_handle_ws", get(msg_handler::msg_handler))
         .with_state(Arc::clone(&backend.state))
         .layer(ServiceBuilder::new().layer(cors_layer).layer(auth_layer))

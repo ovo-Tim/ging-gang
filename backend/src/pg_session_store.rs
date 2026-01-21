@@ -9,6 +9,7 @@ use tower_sessions_core::{
     session::{Id, Record},
     session_store::{self, ExpiredDeletion},
 };
+use tracing::info;
 
 const DEFAULT_CLEANUP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3600);
 const CLEANUP_SQL: &str = "DELETE FROM sessions WHERE expiry_date <= (now() at time zone 'utc')";
@@ -158,6 +159,8 @@ impl SessionStore for PgSessionStore {
 
     async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
         let client = self.client.as_ref();
+
+        info!("Loading session: {}", session_id.to_string());
 
         let row = client
             .query_opt(LOAD_SESSION_SQL, &[&session_id.to_string()])

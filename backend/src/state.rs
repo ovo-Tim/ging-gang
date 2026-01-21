@@ -1,31 +1,35 @@
-use crate::auth::{User, ChatMessage};
+use crate::auth::{ChatMessage, User};
 use crate::conf::Config;
 use crate::db::Db;
 use crate::embedding::EmbeddingModel;
 use crate::llm::Llm;
-use crate::pg_session_store::PgSessionStore;
 use crate::traits::db_traits::DBTraits;
 use axum_login::{AuthnBackend, UserId};
-use serde::{Serialize};
+use serde::Serialize;
 use std::collections::HashMap;
 use std::error::Error;
-use std::sync::{Arc};
+use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, RwLock};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", content = "data")]
 pub enum WsEvent {
     NewMessage(ChatMessage),
+}
 
+#[derive(Clone, Debug)]
+pub struct UserDescriptionStreamState {
+    pub content: String,
+    pub finished: bool,
 }
 
 pub struct State {
     pub config: Config,
     pub db: Db,
-    pub session_store: PgSessionStore,
     pub llm: Llm,
     pub embedding_model: EmbeddingModel,
     pub active_users: Arc<RwLock<HashMap<i32, mpsc::UnboundedSender<WsEvent>>>>,
+    pub user_description_streams: Arc<Mutex<HashMap<i32, UserDescriptionStreamState>>>,
 }
 
 impl State {
@@ -33,16 +37,15 @@ impl State {
         let conf = Config::new().unwrap();
         let db = Db::new(&conf.db_config).await?;
         db.init().await?;
-        let session_store = PgSessionStore::new(&conf.session_db_config).await?;
         let llm = Llm::new(conf.llms_config.clone());
         let embedding_model = EmbeddingModel::new(conf.embedding_model_config.clone());
         Ok(Self {
             config: conf,
             db,
-            session_store,
             llm,
             embedding_model,
             active_users: Arc::new(RwLock::new(HashMap::new())),
+            user_description_streams: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 }

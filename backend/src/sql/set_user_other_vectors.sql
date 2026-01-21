@@ -6,9 +6,9 @@ INSERT INTO user_other_vector (
 )
 VALUES (
     $1,
-    $2::vector(1024),
-    $3::vector(1024),
-    $4::vector(1024)
+    $2,
+    $3,
+    $4
 )
 ON CONFLICT (user_id) DO UPDATE SET
     personality_vector = EXCLUDED.personality_vector,

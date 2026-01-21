@@ -42,6 +42,15 @@ pub struct MarkReadRequest {
     sender_id: i32,
 }
 
+#[derive(Deserialize)]
+pub struct SimilarFriendsQuery {
+    pub limit: Option<i64>,
+    pub main_weight: Option<f32>,
+    pub personality_weight: Option<f32>,
+    pub hobbies_weight: Option<f32>,
+    pub profession_weight: Option<f32>,
+}
+
 pub async fn sign_up(
     State(state): State<Arc<state::State>>,
     Json(create_user): Json<CreateUser>,
@@ -182,20 +191,24 @@ pub async fn get_user_description(
 
     let get_desc = GetUserDescription::new(&state.config.get_user_description_config);
 
-    match get_desc.get_description(user.id, messages, &state).await {
-        Ok(GetUserDescriptionState::Chatting(reply)) => (
+    match get_desc
+        .get_description(user.id, messages, Arc::clone(&state))
+        .await
+    {
+        Ok(GetUserDescriptionState::Outputting(reply)) => (
             StatusCode::OK,
             Json(json!({
-                "status": "chatting",
-                "assistant_message": reply,
+                "state": "Outputing",
+                "output": reply,
                 "finished": false
             })),
         )
             .into_response(),
-        Ok(GetUserDescriptionState::Finished) => (
+        Ok(GetUserDescriptionState::Finished(output)) => (
             StatusCode::OK,
             Json(json!({
-                "status": "finished",
+                "state": "Finished",
+                "output": output,
                 "finished": true
             })),
         )
@@ -538,6 +551,66 @@ pub async fn get_friend_list(
         Ok(friends) => (StatusCode::OK, Json(json!({ "friends": friends }))).into_response(),
         Err(e) => {
             warn!("Get friend list error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn get_similar_friends(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Query(params): Query<SimilarFriendsQuery>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    let limit = params.limit.unwrap_or(20).clamp(1, 100);
+    let main_weight = params.main_weight.unwrap_or(1.0).max(0.0);
+    let personality_weight = params.personality_weight.unwrap_or(0.5).max(0.0);
+    let hobbies_weight = params.hobbies_weight.unwrap_or(0.5).max(0.0);
+    let profession_weight = params.profession_weight.unwrap_or(0.5).max(0.0);
+
+    match state
+        .db
+        .find_similar_users(
+            user.id,
+            main_weight,
+            personality_weight,
+            hobbies_weight,
+            profession_weight,
+            limit as i64,
+        )
+        .await
+    {
+        Ok(results) => {
+            let payload: Vec<Value> = results
+                .into_iter()
+                .map(|(mut u, distance)| {
+                    // Email is not selected in the similarity query; keep it empty.
+                    u.email = String::new();
+                    json!({
+                        "user": u,
+                        "distance": distance,
+                    })
+                })
+                .collect();
+
+            (StatusCode::OK, Json(json!({ "results": payload }))).into_response()
+        }
+        Err(e) => {
+            warn!("Get similar friends error: {:?}", e);
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": "Database error"})),

@@ -1,0 +1,31 @@
+WITH me AS (
+    SELECT
+        m.main_vector,
+        o.personality_vector,
+        o.hobbies_vector,
+        o.profession_interests_vector
+    FROM user_main_vector m
+    JOIN user_other_vector o ON o.user_id = m.user_id
+    WHERE m.user_id = $1
+)
+SELECT
+    ub.user_id,
+    ub.nickname,
+    (
+        ($2::real) * (um.main_vector <-> me.main_vector) +
+        ($3::real) * (uo.personality_vector <-> me.personality_vector) +
+        ($4::real) * (uo.hobbies_vector <-> me.hobbies_vector) +
+        ($5::real) * (uo.profession_interests_vector <-> me.profession_interests_vector)
+    ) AS distance
+FROM user_base ub
+JOIN user_main_vector um ON um.user_id = ub.user_id
+JOIN user_other_vector uo ON uo.user_id = ub.user_id
+CROSS JOIN me
+WHERE ub.user_id <> $1
+  AND um.main_vector IS NOT NULL
+  AND uo.personality_vector IS NOT NULL
+  AND uo.hobbies_vector IS NOT NULL
+  AND uo.profession_interests_vector IS NOT NULL
+ORDER BY distance ASC
+LIMIT $6;
+

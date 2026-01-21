@@ -2,6 +2,7 @@ use axum::{
     body::Body,
     http::{self, Request, StatusCode},
 };
+use backend::state::UserDescriptionStreamState;
 use backend::traits::db_traits::DBTraits;
 use http_body_util::BodyExt;
 use serde_json::json;
@@ -200,4 +201,3 @@ async fn test_chat_api_flow() {
 
     assert!(body["unread"].get(&u1.to_string()).is_none());
 }
-

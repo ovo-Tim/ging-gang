@@ -102,4 +102,14 @@ pub trait DBTraits: Sized {
         &self,
         user_id: i32,
     ) -> impl Future<Output = Result<Vec<User>, Error>> + Send;
+
+    fn find_similar_users(
+        &self,
+        user_id: i32,
+        main_weight: f32,
+        personality_weight: f32,
+        hobbies_weight: f32,
+        profession_weight: f32,
+        limit: i64,
+    ) -> impl Future<Output = Result<Vec<(User, f64)>, Error>> + Send;
 }

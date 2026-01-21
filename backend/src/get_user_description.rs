@@ -1,16 +1,18 @@
 use crate::conf;
-use crate::state::State;
+use crate::state::{State, UserDescriptionStreamState};
 use crate::traits::db_traits::DBTraits;
 use std::error::Error;
 use std::fs;
+use std::sync::Arc;
+use tracing::warn;
 
 pub struct GetUserDescription {
     prompt: String,
 }
 
 pub enum GetUserDescriptionState {
-    Chatting(String),
-    Finished,
+    Outputting(String),
+    Finished(String),
 }
 
 impl GetUserDescription {
@@ -35,9 +37,30 @@ impl GetUserDescription {
         &self,
         user_id: i32,
         chat_history: Vec<serde_json::Value>,
-        state: &State,
+        state: Arc<State>,
     ) -> Result<GetUserDescriptionState, Box<dyn Error>> {
-        // Only add the system prompt if chat_history is empty
+        // 1. If there is an existing streaming job for this user, just return its current state.
+        if let Some(stream_state) = {
+            let guard = state.user_description_streams.lock().unwrap();
+            guard.get(&user_id).cloned()
+        } {
+            if stream_state.finished {
+                // Optionally remove the finished stream state so a new description can be started.
+                let content = stream_state.content.clone();
+                {
+                    let mut guard = state.user_description_streams.lock().unwrap();
+                    guard.remove(&user_id);
+                }
+                return Ok(GetUserDescriptionState::Finished(content));
+            } else {
+                return Ok(GetUserDescriptionState::Outputting(
+                    stream_state.content.clone(),
+                ));
+            }
+        }
+
+        // 2. No existing stream: start a new streaming job in the background.
+        // Only add the system prompt if chat_history is empty.
         let mut messages = if chat_history.is_empty() {
             vec![serde_json::json!({
                 "role": "system",
@@ -48,58 +71,122 @@ impl GetUserDescription {
         };
         messages.extend(chat_history);
 
-        let resp = state.llm.get_chat(messages).await?;
-
-        // If the model has not signaled the end of the interaction yet,
-        // just return the latest assistant message to continue chatting.
-        if !resp.contains("<interaction_ends/>") {
-            return Ok(GetUserDescriptionState::Chatting(resp));
+        {
+            let mut guard = state.user_description_streams.lock().unwrap();
+            guard.insert(
+                user_id,
+                UserDescriptionStreamState {
+                    content: String::new(),
+                    finished: false,
+                },
+            );
         }
 
-        // When the interaction is finished, parse the four sections and persist them.
-        let (overall, personality, hobbies, profession_interests) =
-            parse_description_sections(&resp)?;
+        let state_clone = Arc::clone(&state);
+        tokio::spawn(async move {
+            // Stream tokens into the shared state.
+            if let Err(e) = state_clone
+                .llm
+                .stream_chat(messages, {
+                    let streams = Arc::clone(&state_clone.user_description_streams);
+                    move |delta: &str| {
+                        let mut guard = streams.lock().unwrap();
+                        if let Some(entry) = guard.get_mut(&user_id) {
+                            entry.content.push_str(delta);
+                        }
+                    }
+                })
+                .await
+            {
+                warn!(
+                    "Streaming error in get_user_description for user {}: {}",
+                    user_id, e
+                );
+            }
 
-        state
-            .db
-            .set_user_description(
-                user_id,
-                overall.trim(),
-                personality.trim(),
-                hobbies.trim(),
-                profession_interests.trim(),
-            )
-            .await?;
+            // Mark as finished regardless of success or failure.
+            {
+                let mut guard = state_clone.user_description_streams.lock().unwrap();
+                if let Some(entry) = guard.get_mut(&user_id) {
+                    entry.finished = true;
+                }
+            }
 
-        // Generate and persist embeddings for each description section.
-        let main_embedding = state.embedding_model.get_embedding(overall.trim()).await?;
-        let personality_embedding = state
-            .embedding_model
-            .get_embedding(personality.trim())
-            .await?;
-        let hobbies_embedding = state.embedding_model.get_embedding(hobbies.trim()).await?;
-        let profession_embedding = state
-            .embedding_model
-            .get_embedding(profession_interests.trim())
-            .await?;
+            // After streaming completes, try to persist the description and embeddings.
+            let full_text = {
+                let guard = state_clone.user_description_streams.lock().unwrap();
+                guard
+                    .get(&user_id)
+                    .map(|e| e.content.clone())
+                    .unwrap_or_default()
+            };
 
-        state
-            .db
-            .set_user_main_vector(user_id, &main_embedding)
-            .await?;
+            if full_text.is_empty() {
+                return;
+            }
 
-        state
-            .db
-            .set_user_other_vectors(
-                user_id,
-                &personality_embedding,
-                &hobbies_embedding,
-                &profession_embedding,
-            )
-            .await?;
+            if let Err(e) =
+                persist_description_and_embeddings(user_id, &full_text, &state_clone).await
+            {
+                warn!(
+                    "Failed to persist description/embeddings for user {}: {}",
+                    user_id, e
+                );
+            }
+        });
 
-        Ok(GetUserDescriptionState::Finished)
+        // Immediately return an Outputting state; frontend can poll for updates.
+        Ok(GetUserDescriptionState::Outputting(String::new()))
     }
+}
+
+async fn persist_description_and_embeddings(
+    user_id: i32,
+    resp: &str,
+    state: &State,
+) -> Result<(), Box<dyn Error>> {
+    // When the interaction is finished, parse the four sections and persist them.
+    let (overall, personality, hobbies, profession_interests) = parse_description_sections(resp)?;
+
+    state
+        .db
+        .set_user_description(
+            user_id,
+            overall.trim(),
+            personality.trim(),
+            hobbies.trim(),
+            profession_interests.trim(),
+        )
+        .await?;
+
+    // Generate and persist embeddings for each description section.
+    let main_embedding = state.embedding_model.get_embedding(overall.trim()).await?;
+    let personality_embedding = state
+        .embedding_model
+        .get_embedding(personality.trim())
+        .await?;
+    let hobbies_embedding = state.embedding_model.get_embedding(hobbies.trim()).await?;
+    let profession_embedding = state
+        .embedding_model
+        .get_embedding(profession_interests.trim())
+        .await?;
+
+    state
+        .db
+        .set_user_main_vector(user_id, &main_embedding)
+        .await?;
+
+    state
+        .db
+        .set_user_other_vectors(
+            user_id,
+            &personality_embedding,
+            &hobbies_embedding,
+            &profession_embedding,
+        )
+        .await?;
+
+    Ok(())
 }
 
 fn parse_section<'a>(

@@ -1,6 +1,7 @@
 use crate::auth::{ChatMessage, User};
 use crate::conf;
 use crate::traits::db_traits::DBTraits;
+use pgvector::Vector as PgVector;
 use tokio_postgres::{Error, NoTls};
 use tracing::{info, warn};
 
@@ -19,6 +20,7 @@ const DB_CHECK_FRIEND_SQL: &str = include_str!("sql/check_friend.sql");
 const DB_SET_USER_DESCRIPTION_SQL: &str = include_str!("sql/set_user_description.sql");
 const DB_SET_USER_MAIN_VECTOR_SQL: &str = include_str!("sql/set_user_main_vector.sql");
 const DB_SET_USER_OTHER_VECTORS_SQL: &str = include_str!("sql/set_user_other_vectors.sql");
+const DB_GET_SIMILAR_USERS_SQL: &str = include_str!("sql/get_similar_users.sql");
 const SQL_ADD_FRIEND: &str = "
     INSERT INTO user_friends (user_a_id, user_b_id, status)
     VALUES ($1, $2, 'Friends')
@@ -31,19 +33,6 @@ const DB_GET_FRIEND_LIST_SQL: &str = include_str!("sql/get_friend_list.sql");
 
 pub struct Db {
     client: tokio_postgres::Client,
-}
-
-fn vec_to_pgvector_literal(vec: &[f32]) -> String {
-    let mut s = String::from('[');
-    for (i, v) in vec.iter().enumerate() {
-        if i > 0 {
-            s.push(',');
-        }
-        // Use default f32 formatting; PostgreSQL vector accepts comma-separated floats.
-        s.push_str(&format!("{}", v));
-    }
-    s.push(']');
-    s
 }
 
 impl DBTraits for Db {
@@ -284,12 +273,12 @@ impl DBTraits for Db {
         user_id: i32,
         main_vector: &[f32],
     ) -> Result<(), Error> {
-        let main_vector_str = vec_to_pgvector_literal(main_vector);
+        let main_vector_vec = PgVector::from(main_vector.to_vec());
 
         self.client
             .execute(
                 DB_SET_USER_MAIN_VECTOR_SQL,
-                &[&user_id, &main_vector_str],
+                &[&user_id, &main_vector_vec],
             )
             .await?;
 
@@ -303,14 +292,14 @@ impl DBTraits for Db {
         hobbies_vector: &[f32],
         profession_interests_vector: &[f32],
     ) -> Result<(), Error> {
-        let personality_str = vec_to_pgvector_literal(personality_vector);
-        let hobbies_str = vec_to_pgvector_literal(hobbies_vector);
-        let profession_str = vec_to_pgvector_literal(profession_interests_vector);
+        let personality_vec = PgVector::from(personality_vector.to_vec());
+        let hobbies_vec = PgVector::from(hobbies_vector.to_vec());
+        let profession_vec = PgVector::from(profession_interests_vector.to_vec());
 
         self.client
             .execute(
                 DB_SET_USER_OTHER_VECTORS_SQL,
-                &[&user_id, &personality_str, &hobbies_str, &profession_str],
+                &[&user_id, &personality_vec, &hobbies_vec, &profession_vec],
             )
             .await?;
 
@@ -333,5 +322,45 @@ impl DBTraits for Db {
             .collect();
 
         Ok(friends)
+    }
+
+    async fn find_similar_users(
+        &self,
+        user_id: i32,
+        main_weight: f32,
+        personality_weight: f32,
+        hobbies_weight: f32,
+        profession_weight: f32,
+        limit: i64,
+    ) -> Result<Vec<(User, f64)>, Error> {
+        let rows = self
+            .client
+            .query(
+                DB_GET_SIMILAR_USERS_SQL,
+                &[
+                    &user_id,
+                    &main_weight,
+                    &personality_weight,
+                    &hobbies_weight,
+                    &profession_weight,
+                    &limit,
+                ],
+            )
+            .await?;
+
+        let results = rows
+            .iter()
+            .map(|row| {
+                let user = User {
+                    id: row.get("user_id"),
+                    nickname: row.get("nickname"),
+                    email: String::new(),
+                };
+                let distance: f64 = row.get("distance");
+                (user, distance)
+            })
+            .collect();
+
+        Ok(results)
     }
 }

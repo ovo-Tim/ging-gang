@@ -7,6 +7,63 @@ const SERVER_CONFIG = window.SERVER_CONFIG;
 const /** @type {Map<number, HTMLImageElement>} */ pfps = new Map();
 const /** @type {Map<number, 'loading' | 'ready' | 'broken'>} */ pfps_status = new Map();
 
+// Special LLM chatbot contact (shown like a friend)
+const BOT_CONTACT_ID = -42;
+const BOT_COOKIE_KEY = 'profile-bot-history';
+const BOT_MAX_HISTORY = 24;
+const BOT_CONTACT = {
+    id: BOT_CONTACT_ID,
+    name: 'Profile Buddy',
+    description: 'Guides you to capture your vibe.',
+    pfp_url: '../data/10.png'
+};
+
+function setCookie(name, value, days = 7) {
+    const expires = new Date(Date.now() + days * 864e5).toUTCString();
+    document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/`;
+}
+
+function getCookie(name) {
+    return document.cookie.split('; ').reduce((acc, cur) => {
+        const [k, ...rest] = cur.split('=');
+        if (k === name) acc = decodeURIComponent(rest.join('='));
+        return acc;
+    }, '');
+}
+
+function loadBotHistory() {
+    try {
+        const raw = getCookie(BOT_COOKIE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (err) {
+        console.warn('Failed to read bot cookie', err);
+        return [];
+    }
+}
+
+/**
+ * @param {Array<{role: string, content: string}>} messages
+ */
+function saveBotHistory(messages) {
+    try {
+        setCookie(BOT_COOKIE_KEY, JSON.stringify(messages || []));
+    } catch (err) {
+        console.warn('Failed to write bot cookie', err);
+    }
+}
+
+function ensureBotGreeting(history) {
+    if (history.length === 0) {
+        history.push({
+            role: 'assistant',
+            content: 'Hi! I am Profile Buddy. Tell me about yourself and I will store a profile for you.'
+        });
+    }
+    return history;
+}
+
 export class Message {
     /**
      * @param {{
@@ -366,6 +423,69 @@ async function requestExampleSite(path) {
     return response.json();
 }
 
+function getBotContact() {
+    return new Contact(BOT_CONTACT);
+}
+
+/**
+ * Convert OpenAI-style history into UI messages.
+ * @param {Array<{role: string, content: string}>} openAiMessages
+ * @returns {Array<Message>}
+ */
+function openAiHistoryToMessages(openAiMessages) {
+    const arr = [];
+    for (const m of openAiMessages || []) {
+        const role = (m?.role || '').toLowerCase();
+        const isUser = role === 'user';
+        arr.push(new Message({
+            date: Date.now(),
+            data: m?.content || '',
+            user_id: isUser ? self_id : BOT_CONTACT_ID,
+        }));
+    }
+    return arr;
+}
+
+async function sendToBot(content) {
+    const history = ensureBotGreeting(loadBotHistory());
+    history.push({ role: 'user', content });
+
+    let assistantMessage = 'Sorry, I could not reach the profile service.';
+    try {
+        const response = await fetch(`${getHttpBaseUrl()}/user/description`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ messages: history }),
+            credentials: 'include',
+        });
+        if (response.ok) {
+            const payload = await response.json();
+            if (payload?.assistant_message) {
+                assistantMessage = payload.assistant_message;
+                history.push({ role: 'assistant', content: assistantMessage });
+            } else if (payload?.finished) {
+                assistantMessage = 'All set! I saved your description.';
+                history.push({ role: 'assistant', content: assistantMessage });
+            } else {
+                assistantMessage = 'Let’s keep going. What else should I know?';
+                history.push({ role: 'assistant', content: assistantMessage });
+            }
+        } else {
+            assistantMessage = `Service error: ${response.status}`;
+            history.push({ role: 'assistant', content: assistantMessage });
+        }
+    } catch (err) {
+        console.warn('Profile bot request failed', err);
+        history.push({ role: 'assistant', content: assistantMessage });
+    }
+
+    while (history.length > BOT_MAX_HISTORY) history.shift();
+    saveBotHistory(history);
+    return assistantMessage;
+}
+
 export class Contact {
     /**
      * @param {{
@@ -428,6 +548,9 @@ export async function get_contacts() {
         friends = simulatedEnvironment.friends;
         pending = simulatedEnvironment.pending;
     }
+    // Inject the chatbot so it appears as a friend
+    const bot = getBotContact();
+    friends = [bot, ...friends.filter((c) => c.id !== BOT_CONTACT_ID)];
     refresh_pending_contacts();
     return {
         friends,
@@ -468,6 +591,10 @@ export async function add_to_pending(contactId) {
  * @returns {Promise<Array<Message>>}
 */
 export async function get_messages(contactId) {
+    if (contactId === BOT_CONTACT_ID) {
+        const history = ensureBotGreeting(loadBotHistory());
+        return openAiHistoryToMessages(history);
+    }
     if (DEBUGGING) {
         return simulatedEnvironment.get_messages(contactId);
     } else {
@@ -530,6 +657,10 @@ export async function get_messages(contactId) {
  * @returns {Promise<{msg: string, message_id: number}>}
  */
 export async function send_message(contactId, data) {
+    if (contactId === BOT_CONTACT_ID) {
+        await sendToBot(data);
+        return { msg: 'ok', message_id: Date.now() };
+    }
     if (DEBUGGING) {
         return simulatedEnvironment.send_message(contactId, data);
     } else {
@@ -555,7 +686,7 @@ export function get_pending_contact_ids() {
     return simulatedEnvironment.pendingContactIds;
 }
 
-export { DEBUGGING, pfps, pfps_status };
+export { DEBUGGING, pfps, pfps_status, BOT_CONTACT_ID };
 
 if(DEBUGGING && DEBUGGING2){
     setInterval(() => {

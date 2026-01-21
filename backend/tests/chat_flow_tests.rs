@@ -36,11 +36,14 @@ async fn test_chat_api_flow() {
         .expect("Failed to add friend relation in DB");
 
     // --- Step 1: Login U1 & Send Messages ---
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    // SHA256("password123") = ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let cookie_u1 = login(
         &app,
         json!({
             "email": email1,
-            "password": "password123"
+            "password": password_hash
         }),
     )
     .await;
@@ -93,11 +96,13 @@ async fn test_chat_api_flow() {
     let msg_id = resp_body["message_id"].as_i64().expect("msg_id missing");
 
     // --- Step 2: Login U2 (Receiver) to check Unread & History ---
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let cookie_u2 = login(
         &app,
         json!({
             "email": email2,
-            "password": "password123"
+            "password": password_hash
         }),
     )
     .await;

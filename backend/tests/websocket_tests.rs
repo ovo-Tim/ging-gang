@@ -34,11 +34,14 @@ async fn test_websocket_realtime_push() {
         .await
         .expect("Failed to add friend");
 
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    // SHA256("password123") = ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let cookie_recv = login(
         &app,
         json!({
             "email": email_receiver,
-            "password": "password123"
+            "password": password_hash
         }),
     )
     .await;
@@ -66,11 +69,13 @@ async fn test_websocket_realtime_push() {
 
     tracing::info!("WS Connected, waiting for message...");
 
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let cookie_sender = login(
         &app,
         json!({
             "email": email_sender,
-            "password": "password123"
+            "password": password_hash
         }),
     )
     .await;

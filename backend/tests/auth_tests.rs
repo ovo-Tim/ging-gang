@@ -15,9 +15,12 @@ async fn test_login_flow() {
     let (app, _) = setup_test_app().await;
 
     // --- STEP 1: LOGIN ---
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    // SHA256("password123") = ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let login_payload = json!({
         "email": "dummy@example.com",
-        "password": "password_hash123"
+        "password": password_hash
     });
 
     let cookie = login(&app, login_payload).await;
@@ -60,9 +63,12 @@ async fn test_llm_flow() {
     let (app, _) = setup_test_app().await;
 
     // --- STEP 1: LOGIN ---
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    // SHA256("password123") = ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let login_payload = json!({
         "email": "dummy@example.com",
-        "password": "password_hash123"
+        "password": password_hash
     });
 
     let cookie = login(&app, login_payload).await;

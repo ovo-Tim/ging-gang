@@ -37,7 +37,9 @@ async fn create_dummy_user(db: &Db) {
     if db.check_exists("dummy@example.com").await.unwrap() {
         return;
     }
-    db.create_user("dummy@example.com", "password_hash123", "dummy")
+    // Store SHA256 hash of "password123" instead of plain text
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
+    db.create_user("dummy@example.com", password_hash, "dummy")
         .await
         .unwrap();
 }
@@ -45,7 +47,9 @@ async fn helper_create_unique_user(db: &Db, email: &str, nickname: &str) -> i32 
     if let Ok(Some((user, _))) = db.get_user_for_login(email).await {
         return user.id;
     }
-    db.create_user(email, "pass123", nickname)
+    // Store SHA256 hash of "pass123" instead of plain text
+    let password_hash = "9b8769a4a742959a2d0298c36fb70623f2dfacda8436237df08d8dfd5b37374c";
+    db.create_user(email, password_hash, nickname)
         .await
         .expect("Failed to create test user")
 }
@@ -80,7 +84,8 @@ async fn test_get_password_hash() {
         .unwrap()
         .unwrap()
         .1;
-    assert_eq!(password_hash, "password_hash123");
+    // Should be SHA256 hash of "password123"
+    assert_eq!(password_hash, "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f");
 }
 
 #[tokio::test]

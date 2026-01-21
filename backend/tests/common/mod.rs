@@ -63,9 +63,12 @@ pub async fn login(app: &Router, login_payload: serde_json::Value) -> HeaderValu
 }
 
 pub async fn signup(app: &Router, email: &str, nickname: &str) -> i32 {
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    // SHA256("password123") = ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let payload = json!({
         "email": email,
-        "password": "password123",
+        "password": password_hash,
         "nickname": nickname
     });
 

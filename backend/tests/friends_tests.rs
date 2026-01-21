@@ -43,11 +43,13 @@ async fn test_get_friend_list() {
         .expect("Failed to add friend relation u1-u3");
 
     // Login as U1
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let cookie_u1 = login(
         &app,
         json!({
             "email": email_user1,
-            "password": "password123"
+            "password": password_hash
         }),
     )
     .await;
@@ -113,11 +115,13 @@ async fn test_get_friend_list_empty() {
     let _u1 = signup(&app, &email_user, "LonelyUser").await;
 
     // Login
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let cookie = login(
         &app,
         json!({
             "email": email_user,
-            "password": "password123"
+            "password": password_hash
         }),
     )
     .await;
@@ -187,11 +191,13 @@ async fn test_get_friend_list_bidirectional() {
         .expect("Failed to add friend relation");
 
     // Test from U1's perspective
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let cookie_u1 = login(
         &app,
         json!({
             "email": email_user1,
-            "password": "password123"
+            "password": password_hash
         }),
     )
     .await;
@@ -212,11 +218,13 @@ async fn test_get_friend_list_bidirectional() {
     assert_eq!(friends[0]["id"].as_i64().unwrap() as i32, u2);
 
     // Test from U2's perspective (bidirectional friendship)
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let cookie_u2 = login(
         &app,
         json!({
             "email": email_user2,
-            "password": "password123"
+            "password": password_hash
         }),
     )
     .await;
@@ -296,11 +304,13 @@ async fn test_get_similar_friends_basic() {
     }
 
     // Login as U1
+    // Frontend hashes passwords before sending, so we need to send SHA256 hash
+    let password_hash = "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f";
     let cookie_u1 = login(
         &app,
         json!({
             "email": email_user1,
-            "password": "password123"
+            "password": password_hash
         }),
     )
     .await;

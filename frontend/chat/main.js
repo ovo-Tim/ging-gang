@@ -13,6 +13,7 @@ const /** @type {HTMLButtonElement} */ view_toggle_btn = document.querySelector(
 const /** @type {HTMLButtonElement} */ right_panel_toggle_btn = document.querySelector('#right-panel-toggle-btn');
 const /** @type {HTMLButtonElement} */ friends_tab_btn = document.querySelector('#friends-tab');
 const /** @type {HTMLButtonElement} */ pending_tab_btn = document.querySelector('#pending-tab');
+const /** @type {HTMLButtonElement} */ logout_btn = document.querySelector('#logout-btn');
 const /** @type {HTMLSpanElement} */ detail_name = document.querySelector('#detail-name');
 const /** @type {HTMLSpanElement} */ detail_id = document.querySelector('#detail-id');
 const /** @type {HTMLSpanElement} */ detail_description = document.querySelector('#detail-description');
@@ -20,20 +21,40 @@ const /** @type {HTMLTextAreaElement} */ textarea = document.querySelector('.mid
 const /** @type {HTMLDivElement} */ send_btn = document.querySelector('.mid_panel_new_chat_send');
 const /** @type {HTMLDivElement} */ mid_panel_new_chat = document.querySelector('.mid_panel_new_chat');
 
-async function UIsend_meesage(){
-    if(selected_userId !== null && textarea.value !== ``){
-        textarea.contentEditable = false;
-        if(await send_message(selected_userId, textarea.value)){
+async function UIsend_message(){
+    const message = textarea.value.trim();
+    
+    if(selected_userId === null){
+        alert('Please select a contact first');
+        return;
+    }
+    
+    if(message === ``){
+        return;
+    }
+    
+    textarea.disabled = true;
+    send_btn.style.opacity = '0.5';
+    send_btn.style.cursor = 'not-allowed';
+    
+    try {
+        if(await send_message(selected_userId, message)){
             textarea.value = ``;
         }
-        textarea.contentEditable = true;
         await update_mid_panel();
         scroll_to_bottom();
+    } catch (error) {
+        console.error('Failed to send message:', error);
+        alert('Failed to send message: ' + error.message);
+    } finally {
+        textarea.disabled = false;
+        send_btn.style.opacity = '1';
+        send_btn.style.cursor = 'pointer';
     }
 }
 
 send_btn.addEventListener(`click`, (e) => {
-    UIsend_meesage();
+    UIsend_message();
 });
 
 textarea.addEventListener(`input`, (e) => {
@@ -42,7 +63,7 @@ textarea.addEventListener(`input`, (e) => {
 });
 textarea.addEventListener(`keydown`, (e) => {
     if(e.key.toLowerCase() === `enter`){
-        UIsend_meesage();
+        UIsend_message();
         e.preventDefault();
     }
 });
@@ -189,7 +210,6 @@ function render_contact_list(){
         contact_element.appendChild(username);
         contact_element.addEventListener('click', () => {
             display_contact_details(contact);
-            console.log(contact);
         });
         contact_list.appendChild(contact_element);
     });
@@ -257,15 +277,42 @@ function format_time_elapsed(timestamp) {
 (async () => {
     try {
         await init_self_id();
+        update_left_panel();
+        render_contact_list();
     } catch (err) {
-        console.warn('Failed to initialize self_id from /me; defaulting to 0', err);
+        console.error('Failed to initialize:', err);
+        // Session likely expired or not authenticated
+        if (err.message?.includes('401') || err.message?.includes('unauthorized')) {
+            alert('Session expired. Please login again.');
+            window.location.href = '/login/';
+        } else {
+            alert('Failed to initialize chat. Please try refreshing the page.');
+        }
     }
-    update_left_panel();
-    render_contact_list();
 })();
 
 friends_tab_btn?.addEventListener('click', () => set_active_contacts_view('friends'));
 pending_tab_btn?.addEventListener('click', () => set_active_contacts_view('pending'));
+
+logout_btn?.addEventListener('click', async () => {
+    if (!confirm('Are you sure you want to logout?')) return;
+    
+    try {
+        const response = await fetch(`${SERVER_CONFIG.baseUrl}/logout`, {
+            method: 'POST',
+            credentials: 'include'
+        });
+        
+        if (response.ok) {
+            window.location.href = '/';
+        } else {
+            alert('Logout failed. Please try again.');
+        }
+    } catch (error) {
+        console.error('Logout error:', error);
+        alert('Failed to logout: ' + error.message);
+    }
+});
 
 // Update contacts periodically
 // setInterval(() => update_left_panel(), 1000);
@@ -614,9 +661,11 @@ async function update_mid_panel(clear_only=false){
     }
     if(selected_userId === null)
         return;
+    
     let bottom = scroll_at_bottom();
-    console.log(`get meesages`);
-    const data = await get_messages(selected_userId);
+    
+    try {
+        const data = await get_messages(selected_userId);
     for(let i = 0; i < data.length; ++i){
         let /** @type {HTMLDivElement} */ node = null;
         const is_from_self = data[i].user_id === self_id;
@@ -700,10 +749,14 @@ async function update_mid_panel(clear_only=false){
             mid_panel_chats.appendChild(node);
         }
     }
-    for(let i = mid_panel_chats.children.length - 1; i >= data.length; --i)
-        mid_panel_chats.removeChild(mid_panel_chats.children[i]);
-    if(bottom)
-        scroll_to_bottom();
+        for(let i = mid_panel_chats.children.length - 1; i >= data.length; --i)
+            mid_panel_chats.removeChild(mid_panel_chats.children[i]);
+        if(bottom)
+            scroll_to_bottom();
+    } catch (error) {
+        console.error('Failed to update messages:', error);
+        // Don't show alert repeatedly, just log
+    }
 }
 
 function scroll_to_bottom(){

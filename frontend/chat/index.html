@@ -1,6 +1,9 @@
 <!DOCTYPE html>
-<body>
-    <head>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat - Ging Gang</title>
         <style>
             body {
                 background: #555;
@@ -222,9 +225,28 @@
             }
             .contacts-header {
                 display: flex;
+                flex-direction: column;
                 gap: 8px;
                 padding: 16px;
                 border-bottom: 1px solid #333;
+            }
+            .contacts-tabs {
+                display: flex;
+                gap: 8px;
+            }
+            .logout-btn {
+                padding: 8px 16px;
+                border: none;
+                border-radius: 6px;
+                background: #444;
+                color: #fff;
+                font-size: 14px;
+                font-weight: 500;
+                cursor: pointer;
+                transition: background 0.2s ease;
+            }
+            .logout-btn:hover {
+                background: #555;
             }
             .contacts-tab {
                 flex: 1;
@@ -329,8 +351,11 @@
     <body>
         <div class="left_panel">
             <div class="contacts-header">
-                <button id="friends-tab" class="contacts-tab active">Friends</button>
-                <button id="pending-tab" class="contacts-tab">Pending</button>
+                <div class="contacts-tabs">
+                    <button id="friends-tab" class="contacts-tab active">Friends</button>
+                    <button id="pending-tab" class="contacts-tab">Pending</button>
+                </div>
+                <button id="logout-btn" class="logout-btn">Logout</button>
             </div>
             <div class="contacts-list" id="contact-list"></div>
         </div>
@@ -368,4 +393,4 @@
         <script src="../config.js"></script>
         <script src="main.js" type="module"></script>
     </body>
-</body>
+</html>

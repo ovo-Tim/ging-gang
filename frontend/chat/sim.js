@@ -1,5 +1,5 @@
 const DEBUGGING = false;
-const DEBUGGING2 = true;
+const DEBUGGING2 = false;
 
 // Get server config from global variable (set by config.js)
 const SERVER_CONFIG = window.SERVER_CONFIG;
@@ -63,6 +63,8 @@ const botState = {
     initialized: false,
     /** @type {Promise<void> | null} */
     inflight: null,
+    /** @type {number | null} polling interval ID */
+    pollIntervalId: null,
 };
 
 botState.waitingForUser = botState.history.length > 0;
@@ -265,17 +267,17 @@ function extractOpenAiMessagesEnvelope(parsed) {
 
     const contactId =
         typeof envelope?.contact_id === 'number' ? envelope.contact_id :
-        typeof envelope?.contactId === 'number' ? envelope.contactId :
-        typeof parsed?.contact_id === 'number' ? parsed.contact_id :
-        typeof parsed?.contactId === 'number' ? parsed.contactId :
-        null;
+            typeof envelope?.contactId === 'number' ? envelope.contactId :
+                typeof parsed?.contact_id === 'number' ? parsed.contact_id :
+                    typeof parsed?.contactId === 'number' ? parsed.contactId :
+                        null;
 
     const requestId =
         typeof envelope?.request_id === 'string' ? envelope.request_id :
-        typeof envelope?.requestId === 'string' ? envelope.requestId :
-        typeof parsed?.request_id === 'string' ? parsed.request_id :
-        typeof parsed?.requestId === 'string' ? parsed.requestId :
-        null;
+            typeof envelope?.requestId === 'string' ? envelope.requestId :
+                typeof parsed?.request_id === 'string' ? parsed.request_id :
+                    typeof parsed?.requestId === 'string' ? parsed.requestId :
+                        null;
 
     return { contactId, requestId, messages };
 }
@@ -310,12 +312,15 @@ export async function init_self_id() {
         cache: 'no-store',
     });
     if (!response.ok) {
+        if (response.status === 401) {
+            throw new Error('401: Not authenticated');
+        }
         throw new Error(`GET /me failed: ${response.status}`);
     }
     const data = await response.json();
-    const next = data?.user.id;
+    const next = data?.user?.id;
     if (typeof next !== 'number') {
-        throw new Error(`GET /me returned invalid payload; expected { user: number }`);
+        throw new Error(`GET /me returned invalid payload; expected { user: { id: number } }`);
     }
     self_id = next;
     return self_id;
@@ -418,13 +423,25 @@ async function wsSendRequest(obj, timeoutMs = 5000) {
 }
 
 async function requestExampleSite(path) {
-    const response = await fetch(`${SERVER_CONFIG.baseUrl}/${path}`, {
-        credentials: 'include'
-    });
-    if (!response.ok) {
-        throw new Error(`Request failed: ${response.status}`);
+    try {
+        const response = await fetch(`${SERVER_CONFIG.baseUrl}/${path}`, {
+            credentials: 'include',
+            cache: 'no-store'
+        });
+        if (!response.ok) {
+            if (response.status === 401) {
+                // Session expired, redirect to login
+                window.location.href = '/login/';
+                throw new Error('Session expired');
+            }
+            throw new Error(`Request failed: ${response.status}`);
+        }
+        return response.json();
+    } catch (error) {
+        if (error.message === 'Session expired') throw error;
+        console.error('Request error:', error);
+        throw error;
     }
-    return response.json();
 }
 
 function getBotContact() {
@@ -468,39 +485,61 @@ function openAiHistoryToMessages(openAiMessages) {
 }
 
 /**
- * Backend is authoritative: it returns the full current history every time.
- * This overwrites local history with `payload.messages`.
+ * Backend returns { state: "Outputing"|"Finished", output: string, finished: boolean }.
+ * We merge the backend's `output` with our local history (which includes user messages).
  * @param {any} payload
  * @param {string} reason
  */
 function applyBotPayload(payload, reason = 'unknown') {
     if (!payload) return;
 
-    const nextHistory = Array.isArray(payload?.messages) ? payload.messages : [];
+    // Backend response format: { state: "Outputing"|"Finished", output: string, finished: boolean }
+    const backendOutput = typeof payload?.output === 'string' ? payload.output : '';
+    const isFinished = payload?.finished === true;
 
-    // Trim history
-    while (nextHistory.length > BOT_MAX_HISTORY) nextHistory.shift();
+    // If backend provides a messages array (future compatibility), use it
+    if (Array.isArray(payload?.messages)) {
+        botState.history = payload.messages.slice();
+    } else if (backendOutput || botState.history.length > 0) {
+        // Merge backend output with existing history
+        // The last message should be the assistant's response (if it exists and is from assistant)
+        const lastMsg = botState.history[botState.history.length - 1];
+        const lastIsAssistant = lastMsg && lastMsg.role === 'assistant';
 
-    // Handle finished -> reset to phase1
-    if (payload?.finished) {
-        console.info('[bot] apply finished', { reason, payload });
-        botState.history = [];
-        saveBotHistory([]);
-        botState.waitingForUser = true;
-        botState.initialized = false;
-        return;
+        if (lastIsAssistant) {
+            // Update the last assistant message with the new output
+            botState.history[botState.history.length - 1] = {
+                role: 'assistant',
+                content: backendOutput
+            };
+        } else if (backendOutput) {
+            // Add a new assistant message
+            botState.history.push({
+                role: 'assistant',
+                content: backendOutput
+            });
+        }
     }
 
-    botState.history = nextHistory;
+    // Trim history
+    while (botState.history.length > BOT_MAX_HISTORY) {
+        botState.history.shift();
+    }
+
+    // Persist history and update flags.
+    // `waitingForUser` means "backend is done, waiting for next user input".
+    // While streaming (isFinished === false) we want polling to continue.
     saveBotHistory(botState.history);
-    botState.waitingForUser = true;
+    botState.waitingForUser = isFinished;
     botState.initialized = botState.history.length > 0 || botState.initialized;
 
     console.info('[bot] apply payload', {
         reason,
         historyLen: botState.history.length,
         waitingForUser: botState.waitingForUser,
-        initialized: botState.initialized
+        initialized: botState.initialized,
+        outputLen: backendOutput.length,
+        isFinished,
     });
 }
 
@@ -513,6 +552,11 @@ async function ensureBotInitialHistory() {
         try {
             const payload = await postUserDescription([]);
             applyBotPayload(payload, 'initial');
+
+            // Start polling if not finished yet
+            if (!botState.waitingForUser) {
+                startBotPolling();
+            }
         } catch (err) {
             console.warn('Initial bot history fetch failed', err);
             botState.initialized = false;
@@ -524,13 +568,41 @@ async function ensureBotInitialHistory() {
 }
 
 async function pollBotProgress() {
-    if (botState.waitingForUser) return;
+    if (botState.waitingForUser) {
+        stopBotPolling();
+        return;
+    }
     console.info('[bot] poll');
     try {
-        const payload = await postUserDescription([]);
+        // Send current history so backend knows where we are in the conversation
+        const payload = await postUserDescription(botState.history);
         applyBotPayload(payload, 'poll');
+
+        // If finished after this poll, stop polling
+        if (botState.waitingForUser) {
+            stopBotPolling();
+        }
     } catch (err) {
         console.warn('Bot polling failed', err);
+    }
+}
+
+function startBotPolling() {
+    if (botState.pollIntervalId !== null) {
+        return; // Already polling
+    }
+    console.info('[bot] start polling');
+    // Poll every 500ms for smooth streaming experience
+    botState.pollIntervalId = setInterval(() => {
+        pollBotProgress();
+    }, 500);
+}
+
+function stopBotPolling() {
+    if (botState.pollIntervalId !== null) {
+        console.info('[bot] stop polling');
+        clearInterval(botState.pollIntervalId);
+        botState.pollIntervalId = null;
     }
 }
 
@@ -552,9 +624,10 @@ async function sendToBot(content) {
     try {
         const payload = await postUserDescription(botState.history);
         applyBotPayload(payload, 'user-send');
-        // Backend returns full history; UI will show latest assistant content via refresh.
-        if (!payload?.finished) {
-            botState.waitingForUser = false; // stay in polling mode
+
+        // Start polling to get streaming updates
+        if (!botState.waitingForUser) {
+            startBotPolling();
         }
     } catch (err) {
         console.warn('Profile bot request failed', err);
@@ -636,8 +709,14 @@ export async function get_contacts() {
 }
 
 export async function search_new() {
-    const data = DEBUGGING2 ? simulatedEnvironment.searchContacts() : await requestExampleSite('search_new');
-    return data.map(contact => new Contact(contact));
+    if (DEBUGGING2) {
+        const data = simulatedEnvironment.searchContacts();
+        return data.map(contact => new Contact(contact));
+    } else {
+        const result = await requestExampleSite('friends/similar');
+        const data = Array.isArray(result?.results) ? result.results : [];
+        return data.map(item => new Contact(item.user || item));
+    }
 }
 
 /**
@@ -648,18 +727,10 @@ export async function add_to_pending(contactId) {
     if (DEBUGGING) {
         return simulatedEnvironment.addToPending(contactId);
     } else {
-        const response = await fetch(`${SERVER_CONFIG.baseUrl}/add_to_pending`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ contactId }),
-            credentials: 'include'
-        });
-        if (!response.ok) {
-            throw new Error(`Request failed: ${response.status}`);
-        }
-        return response.json();
+        // Note: The backend doesn't have an add_to_pending endpoint yet
+        // This is a placeholder that should be implemented on the backend
+        console.warn('add_to_pending endpoint not implemented on backend');
+        throw new Error('Feature not yet implemented on backend');
     }
 }
 
@@ -673,7 +744,10 @@ export async function get_messages(contactId) {
             await ensureBotInitialHistory();
         }
         if (!botState.waitingForUser) {
-            await pollBotProgress();
+            // Start polling if not already polling
+            if (botState.pollIntervalId === null) {
+                startBotPolling();
+            }
         }
         console.info('[bot] get_messages', {
             historyLen: botState.history.length,
@@ -761,7 +835,12 @@ export async function send_message(contactId, data) {
             credentials: 'include'
         });
         if (!response.ok) {
-            throw new Error(`Request failed: ${response.status}`);
+            if (response.status === 401) {
+                window.location.href = '/login/';
+                throw new Error('Session expired');
+            }
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.error || `Request failed: ${response.status}`);
         }
         return response.json();
     }
@@ -776,7 +855,7 @@ export function get_pending_contact_ids() {
 
 export { DEBUGGING, pfps, pfps_status, BOT_CONTACT_ID };
 
-if(DEBUGGING && DEBUGGING2){
+if (DEBUGGING && DEBUGGING2) {
     setInterval(() => {
         simulatedEnvironment.recieve_message(test_people[1].id, [`a`, `b`, `c`, `d`][Math.trunc(Math.random() * 4)]);
     }, 2000);

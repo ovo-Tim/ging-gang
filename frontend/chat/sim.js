@@ -54,15 +54,19 @@ function saveBotHistory(messages) {
     }
 }
 
-function ensureBotGreeting(history) {
-    if (history.length === 0) {
-        history.push({
-            role: 'assistant',
-            content: 'Hi! I am Profile Buddy. Tell me about yourself and I will store a profile for you.'
-        });
-    }
-    return history;
-}
+const botState = {
+    /** @type {Array<{role: string, content: string}>} */
+    history: loadBotHistory(),
+    /** @type {boolean} true when waiting for user input (do not poll) */
+    waitingForUser: false,
+    /** @type {boolean} true once we have pulled initial server history */
+    initialized: false,
+    /** @type {Promise<void> | null} */
+    inflight: null,
+};
+
+botState.waitingForUser = botState.history.length > 0;
+botState.initialized = botState.history.length > 0;
 
 export class Message {
     /**
@@ -427,6 +431,23 @@ function getBotContact() {
     return new Contact(BOT_CONTACT);
 }
 
+async function postUserDescription(messages) {
+    const response = await fetch(`${getHttpBaseUrl()}/user/description`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ messages }),
+        credentials: 'include',
+    });
+    if (!response.ok) {
+        throw new Error(`user/description failed: ${response.status}`);
+    }
+    let res = await response.json();
+    console.log(res);
+    return res;
+}
+
 /**
  * Convert OpenAI-style history into UI messages.
  * @param {Array<{role: string, content: string}>} openAiMessages
@@ -446,43 +467,99 @@ function openAiHistoryToMessages(openAiMessages) {
     return arr;
 }
 
-async function sendToBot(content) {
-    const history = ensureBotGreeting(loadBotHistory());
-    history.push({ role: 'user', content });
+/**
+ * Backend is authoritative: it returns the full current history every time.
+ * This overwrites local history with `payload.messages`.
+ * @param {any} payload
+ * @param {string} reason
+ */
+function applyBotPayload(payload, reason = 'unknown') {
+    if (!payload) return;
 
-    let assistantMessage = 'Sorry, I could not reach the profile service.';
+    const nextHistory = Array.isArray(payload?.messages) ? payload.messages : [];
+
+    // Trim history
+    while (nextHistory.length > BOT_MAX_HISTORY) nextHistory.shift();
+
+    // Handle finished -> reset to phase1
+    if (payload?.finished) {
+        console.info('[bot] apply finished', { reason, payload });
+        botState.history = [];
+        saveBotHistory([]);
+        botState.waitingForUser = true;
+        botState.initialized = false;
+        return;
+    }
+
+    botState.history = nextHistory;
+    saveBotHistory(botState.history);
+    botState.waitingForUser = true;
+    botState.initialized = botState.history.length > 0 || botState.initialized;
+
+    console.info('[bot] apply payload', {
+        reason,
+        historyLen: botState.history.length,
+        waitingForUser: botState.waitingForUser,
+        initialized: botState.initialized
+    });
+}
+
+async function ensureBotInitialHistory() {
+    if (botState.initialized) return;
+    if (botState.inflight) return botState.inflight;
+
+    console.info('[bot] ensure initial history');
+    botState.inflight = (async () => {
+        try {
+            const payload = await postUserDescription([]);
+            applyBotPayload(payload, 'initial');
+        } catch (err) {
+            console.warn('Initial bot history fetch failed', err);
+            botState.initialized = false;
+        } finally {
+            botState.inflight = null;
+        }
+    })();
+    return botState.inflight;
+}
+
+async function pollBotProgress() {
+    if (botState.waitingForUser) return;
+    console.info('[bot] poll');
     try {
-        const response = await fetch(`${getHttpBaseUrl()}/user/description`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ messages: history }),
-            credentials: 'include',
-        });
-        if (response.ok) {
-            const payload = await response.json();
-            if (payload?.assistant_message) {
-                assistantMessage = payload.assistant_message;
-                history.push({ role: 'assistant', content: assistantMessage });
-            } else if (payload?.finished) {
-                assistantMessage = 'All set! I saved your description.';
-                history.push({ role: 'assistant', content: assistantMessage });
-            } else {
-                assistantMessage = 'Let’s keep going. What else should I know?';
-                history.push({ role: 'assistant', content: assistantMessage });
-            }
-        } else {
-            assistantMessage = `Service error: ${response.status}`;
-            history.push({ role: 'assistant', content: assistantMessage });
+        const payload = await postUserDescription([]);
+        applyBotPayload(payload, 'poll');
+    } catch (err) {
+        console.warn('Bot polling failed', err);
+    }
+}
+
+async function sendToBot(content) {
+    if (!botState.initialized) {
+        await ensureBotInitialHistory();
+    }
+    botState.history.push({ role: 'user', content });
+    saveBotHistory(botState.history);
+
+    botState.waitingForUser = false;
+
+    console.info('[bot] sendToBot start', {
+        historyLen: botState.history.length,
+        waitingForUser: botState.waitingForUser
+    });
+
+    let assistantMessage = 'Generating...';
+    try {
+        const payload = await postUserDescription(botState.history);
+        applyBotPayload(payload, 'user-send');
+        // Backend returns full history; UI will show latest assistant content via refresh.
+        if (!payload?.finished) {
+            botState.waitingForUser = false; // stay in polling mode
         }
     } catch (err) {
         console.warn('Profile bot request failed', err);
-        history.push({ role: 'assistant', content: assistantMessage });
     }
 
-    while (history.length > BOT_MAX_HISTORY) history.shift();
-    saveBotHistory(history);
     return assistantMessage;
 }
 
@@ -592,8 +669,19 @@ export async function add_to_pending(contactId) {
 */
 export async function get_messages(contactId) {
     if (contactId === BOT_CONTACT_ID) {
-        const history = ensureBotGreeting(loadBotHistory());
-        return openAiHistoryToMessages(history);
+        if (!botState.initialized) {
+            await ensureBotInitialHistory();
+        }
+        if (!botState.waitingForUser) {
+            await pollBotProgress();
+        }
+        console.info('[bot] get_messages', {
+            historyLen: botState.history.length,
+            waitingForUser: botState.waitingForUser,
+            initialized: botState.initialized
+        });
+        // When waitingForUser, do not hit the server; just return cached history.
+        return openAiHistoryToMessages(botState.history);
     }
     if (DEBUGGING) {
         return simulatedEnvironment.get_messages(contactId);

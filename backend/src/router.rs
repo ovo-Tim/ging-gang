@@ -13,7 +13,7 @@ use tower_http::cors::CorsLayer;
 /// Init router
 pub async fn init(backend: &Backend) -> Router {
     // Set up CORS layer
-    let frontend_origin = HeaderValue::from_static("http://172.16.3.241:5500");
+    let frontend_origin = HeaderValue::from_static("http://127.0.0.1:5500");
 
     let cors_layer = CorsLayer::new()
         // For credentialed requests, the origin must be explicit, not `*`

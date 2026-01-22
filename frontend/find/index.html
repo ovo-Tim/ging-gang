@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Find Friends - Ging Gang</title>
+    <style>
+        body {
+            background: #555;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        #find_canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+        }
+
+        .tooltip {
+            position: fixed;
+            background-color: rgba(0, 0, 0, 0.85);
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            pointer-events: none;
+            z-index: 1000;
+            display: none;
+            max-width: 250px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .tooltip .tooltip-username {
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        .tooltip .tooltip-description {
+            color: #ccc;
+            font-size: 12px;
+        }
+
+        .tooltip .tooltip-pending {
+            color: #ffa500;
+            font-size: 12px;
+            font-weight: 600;
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px solid #444;
+        }
+
+        .settings-toggle-btn {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            border: none;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff7eb3 0%, #ff758c 100%);
+            color: #fff;
+            font-size: 20px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(255, 126, 179, 0.4);
+            z-index: 1200;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .settings-toggle-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 16px rgba(255, 126, 179, 0.6);
+        }
+
+        .chat-toggle-btn {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            width: 50px;
+            height: 50px;
+            border: none;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+            font-size: 24px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+            z-index: 1100;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .chat-toggle-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 16px rgba(102, 126, 234, 0.6);
+        }
+
+        .search-settings-panel {
+            position: fixed;
+            top: 80px;
+            right: 20px;
+            width: 320px;
+            background: #222;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            z-index: 1100;
+            color: #fff;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            transition: transform 0.3s ease, opacity 0.3s ease;
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        .search-settings-panel.collapsed {
+            transform: translateX(380px);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .search-settings-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: #fff;
+        }
+
+        .weight-control {
+            margin-bottom: 20px;
+        }
+
+        .weight-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 14px;
+            color: #ccc;
+        }
+
+        .weight-value {
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .weight-slider {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #333;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .weight-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            cursor: pointer;
+            transition: transform 0.2s ease;
+        }
+
+        .weight-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .weight-slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            cursor: pointer;
+            border: none;
+            transition: transform 0.2s ease;
+        }
+
+        .weight-slider::-moz-range-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .search-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .search-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s ease, opacity 0.2s ease;
+        }
+
+        .search-btn:hover {
+            transform: translateY(-2px);
+            opacity: 0.9;
+        }
+
+        .search-btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+        }
+
+        .search-btn-secondary {
+            background: #333;
+            color: #fff;
+        }
+
+        .error-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        .error-overlay.show {
+            display: flex;
+        }
+
+        .error-content {
+            background: #222;
+            border-radius: 12px;
+            padding: 32px;
+            max-width: 400px;
+            width: 100%;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            position: relative;
+        }
+
+        .error-close {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            background: #333;
+            color: #fff;
+            font-size: 24px;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s ease;
+            z-index: 1;
+        }
+
+        .error-close:hover {
+            background: #444;
+        }
+
+        .error-icon {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 20px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            color: #fff;
+        }
+
+        .error-title {
+            color: #fff;
+            font-size: 24px;
+            font-weight: 600;
+            text-align: center;
+            margin-bottom: 12px;
+        }
+
+        .error-message {
+            color: #ccc;
+            font-size: 16px;
+            text-align: center;
+            line-height: 1.5;
+            margin-bottom: 24px;
+        }
+
+        .error-buttons {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        }
+
+        .error-btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s ease, opacity 0.2s ease;
+        }
+
+        .error-btn:hover {
+            transform: translateY(-2px);
+            opacity: 0.9;
+        }
+
+        .error-btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+        }
+
+        .error-btn-secondary {
+            background: #444;
+            color: #fff;
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="find_canvas"></canvas>
+    <div class="tooltip" id="tooltip">
+        <div class="tooltip-username" id="tooltip-username"></div>
+        <div class="tooltip-description" id="tooltip-description"></div>
+        <div class="tooltip-pending" id="tooltip-pending" style="display: none;"></div>
+    </div>
+    <div id="search-settings-panel" class="search-settings-panel collapsed">
+        <h3 class="search-settings-title">Search Weights</h3>
+        <div class="weight-control">
+            <div class="weight-label">
+                <span>Main Description</span>
+                <span class="weight-value" id="main-weight-value">1.0</span>
+            </div>
+            <input type="range" id="main-weight" class="weight-slider" min="0" max="2" step="0.1" value="1.0">
+        </div>
+        <div class="weight-control">
+            <div class="weight-label">
+                <span>Personality</span>
+                <span class="weight-value" id="personality-weight-value">0.5</span>
+            </div>
+            <input type="range" id="personality-weight" class="weight-slider" min="0" max="2" step="0.1" value="0.5">
+        </div>
+        <div class="weight-control">
+            <div class="weight-label">
+                <span>Hobbies</span>
+                <span class="weight-value" id="hobbies-weight-value">0.5</span>
+            </div>
+            <input type="range" id="hobbies-weight" class="weight-slider" min="0" max="2" step="0.1" value="0.5">
+        </div>
+        <div class="weight-control">
+            <div class="weight-label">
+                <span>Profession</span>
+                <span class="weight-value" id="profession-weight-value">0.5</span>
+            </div>
+            <input type="range" id="profession-weight" class="weight-slider" min="0" max="2" step="0.1" value="0.5">
+        </div>
+        <div class="search-buttons">
+            <button id="apply-weights-btn" class="search-btn search-btn-primary">Apply & Search</button>
+            <button id="reset-weights-btn" class="search-btn search-btn-secondary">Reset</button>
+        </div>
+    </div>
+    <button id="settings-toggle-btn" class="settings-toggle-btn">⚙️</button>
+    <button id="chat-toggle-btn" class="chat-toggle-btn">💬</button>
+    <div id="error-overlay" class="error-overlay">
+        <div class="error-content">
+            <button class="error-close" id="error-close">×</button>
+            <div class="error-icon">⚠️</div>
+            <h2 class="error-title" id="error-title">Connection Error</h2>
+            <p class="error-message" id="error-message">Unable to connect to the server. Please check your connection
+                and try again.</p>
+            <div class="error-buttons">
+                <button class="error-btn error-btn-primary" id="error-retry">Retry</button>
+                <button class="error-btn error-btn-secondary" id="error-login">Go to Login</button>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
+    <script src="../config.js"></script>
+    <script src="main.js" type="module"></script>
+</body>
+
+</html>

@@ -29,11 +29,13 @@ class AppState {
         };
         
         // Contacts state
-        /** @type {{friends: Contact[], pending: Contact[], sentPending: Contact[]}} */
+        /** @type {{friends: Contact[], pending: Contact[], sentPending: Contact[], blocked: Contact[], blockedBy: Contact[]}} */
         this.contacts_by_status = {
             friends: [],
             pending: [],
-            sentPending: []
+            sentPending: [],
+            blocked: [],
+            blockedBy: []
         };
         /** @type {Map<number, Contact>} */
         this.contacts_by_id = new Map();
@@ -120,6 +122,16 @@ class AppState {
         }
         if (contacts.sentPending) {
             for (const contact of contacts.sentPending) {
+                this.contacts_by_id.set(contact.id, contact);
+            }
+        }
+        if (contacts.blocked) {
+            for (const contact of contacts.blocked) {
+                this.contacts_by_id.set(contact.id, contact);
+            }
+        }
+        if (contacts.blockedBy) {
+            for (const contact of contacts.blockedBy) {
                 this.contacts_by_id.set(contact.id, contact);
             }
         }

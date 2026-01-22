@@ -121,6 +121,28 @@ pub trait DBTraits: Sized {
         other_id: i32,
     ) -> impl Future<Output = Result<bool, Error>> + Send;
 
+    fn block_user(
+        &self,
+        blocker_id: i32,
+        target_id: i32,
+    ) -> impl Future<Output = Result<bool, Error>> + Send;
+
+    fn unblock_user(
+        &self,
+        unblocker_id: i32,
+        target_id: i32,
+    ) -> impl Future<Output = Result<bool, Error>> + Send;
+
+    fn get_blocked_users(
+        &self,
+        user_id: i32,
+    ) -> impl Future<Output = Result<Vec<User>, Error>> + Send;
+
+    fn get_blocked_by_users(
+        &self,
+        user_id: i32,
+    ) -> impl Future<Output = Result<Vec<User>, Error>> + Send;
+
     fn get_pending_friends(
         &self,
         user_id: i32,

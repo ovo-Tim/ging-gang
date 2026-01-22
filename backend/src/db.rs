@@ -37,6 +37,10 @@ const DB_GET_SENT_PENDING_FRIENDS_SQL: &str = include_str!("sql/get_sent_pending
 const DB_SEND_FRIEND_REQUEST_SQL: &str = include_str!("sql/send_friend_request.sql");
 const DB_ACCEPT_FRIEND_REQUEST_SQL: &str = include_str!("sql/accept_friend_request.sql");
 const DB_DENY_FRIEND_REQUEST_SQL: &str = include_str!("sql/deny_friend_request.sql");
+const DB_BLOCK_USER_SQL: &str = include_str!("sql/block_user.sql");
+const DB_UNBLOCK_USER_SQL: &str = include_str!("sql/unblock_user.sql");
+const DB_GET_BLOCKED_USERS_SQL: &str = include_str!("sql/get_blocked_users.sql");
+const DB_GET_BLOCKED_BY_USERS_SQL: &str = include_str!("sql/get_blocked_by_users.sql");
 const DB_GET_PFP_SQL: &str = include_str!("sql/get_pfp.sql");
 const DB_SET_PFP_SQL: &str = include_str!("sql/set_pfp.sql");
 
@@ -390,6 +394,75 @@ impl DBTraits for Db {
             .execute(DB_DENY_FRIEND_REQUEST_SQL, &[&id_a, &id_b])
             .await?;
         Ok(n > 0)
+    }
+
+    async fn block_user(&self, blocker_id: i32, target_id: i32) -> Result<bool, Error> {
+        if blocker_id == target_id {
+            return Ok(false);
+        }
+        if self.get_user_by_id(target_id).await?.is_none() {
+            return Ok(false);
+        }
+        let (id_a, id_b) = if blocker_id < target_id {
+            (blocker_id, target_id)
+        } else {
+            (target_id, blocker_id)
+        };
+        self.client
+            .execute(DB_BLOCK_USER_SQL, &[&id_a, &id_b, &blocker_id])
+            .await?;
+        Ok(true)
+    }
+
+    async fn unblock_user(&self, unblocker_id: i32, target_id: i32) -> Result<bool, Error> {
+        if unblocker_id == target_id {
+            return Ok(false);
+        }
+        let (id_a, id_b) = if unblocker_id < target_id {
+            (unblocker_id, target_id)
+        } else {
+            (target_id, unblocker_id)
+        };
+        let rows_affected = self.client
+            .execute(DB_UNBLOCK_USER_SQL, &[&id_a, &id_b, &unblocker_id])
+            .await?;
+        Ok(rows_affected > 0)
+    }
+
+    async fn get_blocked_users(&self, user_id: i32) -> Result<Vec<User>, Error> {
+        let rows = self
+            .client
+            .query(DB_GET_BLOCKED_USERS_SQL, &[&user_id])
+            .await?;
+
+        let blocked = rows
+            .iter()
+            .map(|row| User {
+                id: row.get("user_id"),
+                nickname: row.get("nickname"),
+                email: row.get("email"),
+            })
+            .collect();
+
+        Ok(blocked)
+    }
+
+    async fn get_blocked_by_users(&self, user_id: i32) -> Result<Vec<User>, Error> {
+        let rows = self
+            .client
+            .query(DB_GET_BLOCKED_BY_USERS_SQL, &[&user_id])
+            .await?;
+
+        let blocked_by = rows
+            .iter()
+            .map(|row| User {
+                id: row.get("user_id"),
+                nickname: row.get("nickname"),
+                email: row.get("email"),
+            })
+            .collect();
+
+        Ok(blocked_by)
     }
 
     async fn get_pending_friends(&self, user_id: i32) -> Result<Vec<User>, Error> {

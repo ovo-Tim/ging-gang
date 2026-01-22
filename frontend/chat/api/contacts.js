@@ -82,21 +82,25 @@ function refreshPendingContacts() {
 }
 
 /**
- * @returns {Promise<{friends: Contact[], pending: Contact[], sentPending: Contact[]}>}
+ * @returns {Promise<{friends: Contact[], pending: Contact[], sentPending: Contact[], blocked: Contact[], blockedBy: Contact[]}>}
  */
 export async function getContacts() {
-    let friends = [], pending = [], sentPending = [];
+    let friends = [], pending = [], sentPending = [], blocked = [], blockedBy = [];
     if (!DEBUGGING) {
-        // Fetch friends, pending requests, and sent pending requests
-        const [friendsRes, pendingRes, sentPendingRes] = await Promise.all([
+        // Fetch friends, pending requests, sent pending requests, blocked users, and blocked by users
+        const [friendsRes, pendingRes, sentPendingRes, blockedRes, blockedByRes] = await Promise.all([
             fetchApi(`friends`),
             fetchApi(`friends/pending`),
-            fetchApi(`friends/sent_pending`)
+            fetchApi(`friends/sent_pending`),
+            fetchApi(`friends/blocked`),
+            fetchApi(`friends/blocked_by`)
         ]);
         friends = friendsRes.friends || [];
         pending = pendingRes.pending || [];
         sentPending = sentPendingRes.sent_pending || [];
-        console.log('Friends:', friends, 'Pending:', pending, 'Sent Pending:', sentPending);
+        blocked = blockedRes.blocked || [];
+        blockedBy = blockedByRes.blocked_by || [];
+        console.log('Friends:', friends, 'Pending:', pending, 'Sent Pending:', sentPending, 'Blocked:', blocked, 'Blocked By:', blockedBy);
         friends = friends.map((v) => {
             return new Contact(v);
         });
@@ -106,10 +110,18 @@ export async function getContacts() {
         sentPending = sentPending.map((v) => {
             return new Contact(v);
         });
+        blocked = blocked.map((v) => {
+            return new Contact(v);
+        });
+        blockedBy = blockedBy.map((v) => {
+            return new Contact(v);
+        });
     } else {
         friends = simulatedEnvironment.friends;
         pending = simulatedEnvironment.pending;
         sentPending = [];
+        blocked = [];
+        blockedBy = [];
     }
     // Inject the chatbot so it appears as a friend
     const bot = getBotContact();
@@ -129,7 +141,7 @@ export async function getContacts() {
         for (const p of sentPending) {
             getPendingContactIds.pendingIds.add(p.id);
         }
-        
+
         // Update sent pending IDs from backend
         sentPendingContactIds.clear();
         for (const p of sentPending) {
@@ -140,7 +152,9 @@ export async function getContacts() {
     return {
         friends,
         pending,
-        sentPending
+        sentPending,
+        blocked,
+        blockedBy
     };
 }
 
@@ -384,4 +398,96 @@ export function addSentPendingContactId(contactId) {
  */
 export function removeSentPendingContactId(contactId) {
     sentPendingContactIds.delete(contactId);
+}
+
+/**
+ * Block a user
+ * @param {number} contactId
+ * @returns {Promise<{success: boolean, msg?: string, error?: string}>}
+ */
+export async function blockUser(contactId) {
+    // Prevent blocking the bot
+    if (contactId === BOT_CONTACT_ID) {
+        throw new Error('Cannot block Profile Buddy');
+    }
+
+    if (DEBUGGING) {
+        // Mock implementation for debugging
+        return { success: true, msg: 'User blocked successfully' };
+    } else {
+        try {
+            const response = await fetch(`${SERVER_CONFIG.baseUrl}/friends/block`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ user_id: contactId }),
+                credentials: 'include',
+                cache: 'no-store'
+            });
+            if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error('401: Session expired');
+                }
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `Request failed: ${response.status}`);
+            }
+            const data = await response.json();
+
+            // Remove from pending IDs set if it was there
+            if (getPendingContactIds.pendingIds) {
+                getPendingContactIds.pendingIds.delete(contactId);
+            }
+            // Remove from sent pending if it was there
+            removeSentPendingContactId(contactId);
+
+            return { success: true, msg: data.msg };
+        } catch (error) {
+            if (error.message && error.message.includes('401')) {
+                throw error;
+            }
+            console.error('Block user error:', error);
+            throw new Error(error.message || 'Failed to block user. Please check your connection.');
+        }
+    }
+}
+
+/**
+ * Unblock a user
+ * @param {number} contactId
+ * @returns {Promise<{success: boolean, msg?: string, error?: string}>}
+ */
+export async function unblockUser(contactId) {
+    if (DEBUGGING) {
+        // Mock implementation for debugging
+        return { success: true, msg: 'User unblocked successfully' };
+    } else {
+        try {
+            const response = await fetch(`${SERVER_CONFIG.baseUrl}/friends/unblock`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ user_id: contactId }),
+                credentials: 'include',
+                cache: 'no-store'
+            });
+            if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error('401: Session expired');
+                }
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `Request failed: ${response.status}`);
+            }
+            const data = await response.json();
+
+            return { success: true, msg: data.msg };
+        } catch (error) {
+            if (error.message && error.message.includes('401')) {
+                throw error;
+            }
+            console.error('Unblock user error:', error);
+            throw new Error(error.message || 'Failed to unblock user. Please check your connection.');
+        }
+    }
 }

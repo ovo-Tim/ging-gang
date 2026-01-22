@@ -890,6 +890,138 @@ pub async fn deny_friend_request(
     }
 }
 
+pub async fn block_friend(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<FriendActionUser>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state.db.block_user(user.id, req.user_id).await {
+        Ok(true) => (
+            StatusCode::OK,
+            Json(json!({"msg": "User blocked successfully"})),
+        )
+            .into_response(),
+        Ok(false) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Cannot block yourself or user not found"})),
+        )
+            .into_response(),
+        Err(e) => {
+            warn!("Block user error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn unblock_friend(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<FriendActionUser>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state.db.unblock_user(user.id, req.user_id).await {
+        Ok(true) => (
+            StatusCode::OK,
+            Json(json!({"msg": "User unblocked successfully"})),
+        )
+            .into_response(),
+        Ok(false) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "User was not blocked or not found"})),
+        )
+            .into_response(),
+        Err(e) => {
+            warn!("Unblock user error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn get_blocked_users(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state.db.get_blocked_users(user.id).await {
+        Ok(blocked) => (StatusCode::OK, Json(json!({ "blocked": blocked }))).into_response(),
+        Err(e) => {
+            warn!("Get blocked users error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn get_blocked_by_users(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state.db.get_blocked_by_users(user.id).await {
+        Ok(blocked_by) => (StatusCode::OK, Json(json!({ "blocked_by": blocked_by }))).into_response(),
+        Err(e) => {
+            warn!("Get blocked by users error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
 pub async fn get_similar_friends(
     State(state): State<Arc<crate::state::State>>,
     auth_session: AuthSession<Backend>,

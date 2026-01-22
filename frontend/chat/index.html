@@ -10,8 +10,12 @@
             background: #555;
         }
 
+        :root {
+            --sidebar-width: 300px;
+        }
+
         .left_panel {
-            width: 300px;
+            width: var(--sidebar-width);
             height: 100%;
             background-color: #222;
             position: fixed;
@@ -22,18 +26,38 @@
             overflow: hidden;
         }
 
+        .sidebar-resize-handle {
+            position: fixed;
+            left: var(--sidebar-width);
+            top: 0;
+            width: 4px;
+            height: 100%;
+            background-color: transparent;
+            cursor: col-resize;
+            z-index: 1000;
+            transition: background-color 0.2s ease;
+        }
+
+        .sidebar-resize-handle:hover {
+            background-color: rgba(102, 126, 234, 0.5);
+        }
+
+        .sidebar-resize-handle.resizing {
+            background-color: rgba(102, 126, 234, 0.8);
+        }
+
         .mid_panel {
-            width: calc(100vw - 300px);
+            width: calc(100vw - var(--sidebar-width));
             height: 100%;
             position: fixed;
-            left: 300px;
+            left: var(--sidebar-width);
             top: 0;
             display: flex;
             flex-direction: column;
         }
 
         .mid_panel.narrow {
-            width: calc(100vw - 300px - 200px);
+            width: calc(100vw - var(--sidebar-width) - 200px);
         }
 
         .mid_panel_chats {
@@ -439,6 +463,24 @@
             background: linear-gradient(135deg, #d32f2f 0%, #c62828 100%);
         }
 
+        .contact-block-btn {
+            background: linear-gradient(135deg, #ff9800 0%, #f57c00 100%);
+            color: #fff;
+        }
+
+        .contact-block-btn:hover {
+            background: linear-gradient(135deg, #f57c00 0%, #ef6c00 100%);
+        }
+
+        .contact-unblock-btn {
+            background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%);
+            color: #fff;
+        }
+
+        .contact-unblock-btn:hover {
+            background: linear-gradient(135deg, #1976D2 0%, #1565C0 100%);
+        }
+
         .contacts-header {
             display: flex;
             flex-direction: column;
@@ -518,219 +560,30 @@
             text-align: center;
         }
 
-        #find_canvas {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            z-index: 0;
-        }
-
-        .tooltip {
-            position: fixed;
-            background-color: rgba(0, 0, 0, 0.85);
-            color: #fff;
-            padding: 12px 16px;
-            border-radius: 8px;
-            font-size: 14px;
-            pointer-events: none;
-            z-index: 1000;
-            display: none;
-            max-width: 250px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-        }
-
-        .tooltip .tooltip-username {
-            font-weight: bold;
-            margin-bottom: 4px;
-        }
-
-        .tooltip .tooltip-description {
-            color: #ccc;
-            font-size: 12px;
-        }
-
-        .tooltip .tooltip-pending {
-            color: #ffa500;
-            font-size: 12px;
-            font-weight: 600;
-            margin-top: 6px;
-            padding-top: 6px;
-            border-top: 1px solid #444;
-        }
-
-        .view-toggle-btn {
-            position: fixed;
-            bottom: 20px;
-            left: 20px;
-            width: 50px;
-            height: 50px;
-            border: none;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: #fff;
-            font-size: 24px;
-            font-weight: 600;
-            cursor: pointer;
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-            z-index: 1100;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .view-toggle-btn:hover {
-            transform: scale(1.05);
-            box-shadow: 0 6px 16px rgba(102, 126, 234, 0.6);
-        }
-
-        .settings-toggle-btn {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            width: 50px;
-            height: 50px;
-            border: none;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #ff7eb3 0%, #ff758c 100%);
-            color: #fff;
-            font-size: 20px;
-            font-weight: 600;
-            cursor: pointer;
-            box-shadow: 0 4px 12px rgba(255, 126, 179, 0.4);
-            z-index: 1200;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .settings-toggle-btn:hover {
-            transform: scale(1.05);
-            box-shadow: 0 6px 16px rgba(255, 126, 179, 0.6);
-        }
-
-        .hidden {
-            display: none !important;
-        }
-
-        .search-settings-panel {
-            position: fixed;
-            top: 80px;
-            right: 20px;
-            width: 320px;
-            background: #222;
-            border-radius: 12px;
-            padding: 24px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-            z-index: 1100;
-            color: #fff;
-            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            transition: transform 0.3s ease, opacity 0.3s ease;
-            transform: translateX(0);
-            opacity: 1;
-        }
-
-        .search-settings-panel.collapsed {
-            transform: translateX(380px);
-            opacity: 0;
-            pointer-events: none;
-        }
-
-        .search-settings-title {
-            font-size: 18px;
-            font-weight: 600;
-            margin-bottom: 20px;
-            color: #fff;
-        }
-
-        .weight-control {
-            margin-bottom: 20px;
-        }
-
-        .weight-label {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 8px;
-            font-size: 14px;
-            color: #ccc;
-        }
-
-        .weight-value {
-            color: #667eea;
-            font-weight: 600;
-        }
-
-        .weight-slider {
+        .find-friends-btn {
             width: 100%;
-            height: 6px;
-            border-radius: 3px;
-            background: #333;
-            outline: none;
-            -webkit-appearance: none;
-        }
-
-        .weight-slider::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 18px;
-            height: 18px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            cursor: pointer;
-            transition: transform 0.2s ease;
-        }
-
-        .weight-slider::-webkit-slider-thumb:hover {
-            transform: scale(1.2);
-        }
-
-        .weight-slider::-moz-range-thumb {
-            width: 18px;
-            height: 18px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            cursor: pointer;
+            padding: 10px 16px;
             border: none;
-            transition: transform 0.2s ease;
-        }
-
-        .weight-slider::-moz-range-thumb:hover {
-            transform: scale(1.2);
-        }
-
-        .search-buttons {
-            display: flex;
-            gap: 10px;
-            margin-top: 20px;
-        }
-
-        .search-btn {
-            flex: 1;
-            padding: 10px;
-            border: none;
-            border-radius: 8px;
+            border-radius: 6px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
             font-size: 14px;
             font-weight: 600;
             cursor: pointer;
-            transition: transform 0.2s ease, opacity 0.2s ease;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
         }
 
-        .search-btn:hover {
-            transform: translateY(-2px);
-            opacity: 0.9;
+        .find-friends-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.4);
         }
 
-        .search-btn-primary {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: #fff;
-        }
-
-        .search-btn-secondary {
-            background: #333;
-            color: #fff;
+        .find-friends-btn:active {
+            transform: translateY(0);
         }
 
         .error-overlay {
@@ -853,44 +706,66 @@
             flex-shrink: 0;
         }
 
-        .edit-profile-btn {
+        .user-name-card {
             width: 100%;
             padding: 12px 16px;
             border: none;
-            border-radius: 8px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 10px;
+            background: #2a2a2a;
             color: #fff;
-            font-size: 14px;
-            font-weight: 600;
             cursor: pointer;
             display: flex;
             align-items: center;
+            gap: 12px;
+            transition: background 0.2s ease, box-shadow 0.2s ease;
+            box-sizing: border-box;
+        }
+
+        .user-name-card:hover {
+            background: #333;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .user-name-card:active {
+            background: #2d2d2d;
+        }
+
+        .user-name-card-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
             justify-content: center;
-            gap: 8px;
-            transition: transform 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease;
-        }
-
-        .edit-profile-btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-        }
-
-        .edit-profile-btn:active {
-            transform: translateY(0);
-        }
-
-        .edit-profile-btn:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-            transform: none;
-        }
-
-        .edit-profile-icon {
+            font-weight: bold;
             font-size: 16px;
+            color: #fff;
+            overflow: hidden;
         }
 
-        .edit-profile-text {
-            font-size: 14px;
+        .user-name-card-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .user-name-card-avatar.has-image img {
+            display: block;
+        }
+
+        .user-name-card-avatar.has-image #user-name-card-initial {
+            display: none;
+        }
+
+        .user-name-card-name {
+            flex: 1;
+            font-size: 15px;
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .profile-card-overlay {
@@ -1114,17 +989,26 @@
             <div class="contacts-tabs">
                 <button id="friends-tab" class="contacts-tab active">Friends</button>
                 <button id="pending-tab" class="contacts-tab">Pending</button>
+                <button id="blocked-tab" class="contacts-tab">Blocked</button>
             </div>
+            <button id="find-friends-btn" class="find-friends-btn">
+                <span>🔍</span>
+                <span>Find Friends</span>
+            </button>
             <button id="logout-btn" class="logout-btn">Logout</button>
         </div>
         <div class="contacts-list" id="contact-list"></div>
         <div class="contacts-footer">
-            <button id="edit-profile-btn" class="edit-profile-btn">
-                <span class="edit-profile-icon">✏️</span>
-                <span class="edit-profile-text">Edit Profile</span>
+            <button type="button" id="user-name-card" class="user-name-card" title="Edit profile">
+                <div class="user-name-card-avatar" id="user-name-card-avatar">
+                    <img id="user-name-card-avatar-img" src="" alt="" style="display: none;">
+                    <span id="user-name-card-initial">—</span>
+                </div>
+                <span class="user-name-card-name" id="user-name-display">—</span>
             </button>
         </div>
     </div>
+    <div class="sidebar-resize-handle" id="sidebar-resize-handle"></div>
     <div class="right_panel">
         <div class="right-panel-content">
             <h2 class="right-panel-title">Contact Details</h2>
@@ -1153,49 +1037,6 @@
             <div class="mid_panel_new_chat_send">></div>
         </div>
     </div>
-    <canvas id="find_canvas"></canvas>
-    <div class="tooltip" id="tooltip">
-        <div class="tooltip-username" id="tooltip-username"></div>
-        <div class="tooltip-description" id="tooltip-description"></div>
-        <div class="tooltip-pending" id="tooltip-pending" style="display: none;"></div>
-    </div>
-    <div id="search-settings-panel" class="search-settings-panel collapsed">
-        <h3 class="search-settings-title">Search Weights</h3>
-        <div class="weight-control">
-            <div class="weight-label">
-                <span>Main Description</span>
-                <span class="weight-value" id="main-weight-value">1.0</span>
-            </div>
-            <input type="range" id="main-weight" class="weight-slider" min="0" max="2" step="0.1" value="1.0">
-        </div>
-        <div class="weight-control">
-            <div class="weight-label">
-                <span>Personality</span>
-                <span class="weight-value" id="personality-weight-value">0.5</span>
-            </div>
-            <input type="range" id="personality-weight" class="weight-slider" min="0" max="2" step="0.1" value="0.5">
-        </div>
-        <div class="weight-control">
-            <div class="weight-label">
-                <span>Hobbies</span>
-                <span class="weight-value" id="hobbies-weight-value">0.5</span>
-            </div>
-            <input type="range" id="hobbies-weight" class="weight-slider" min="0" max="2" step="0.1" value="0.5">
-        </div>
-        <div class="weight-control">
-            <div class="weight-label">
-                <span>Profession</span>
-                <span class="weight-value" id="profession-weight-value">0.5</span>
-            </div>
-            <input type="range" id="profession-weight" class="weight-slider" min="0" max="2" step="0.1" value="0.5">
-        </div>
-        <div class="search-buttons">
-            <button id="apply-weights-btn" class="search-btn search-btn-primary">Apply & Search</button>
-            <button id="reset-weights-btn" class="search-btn search-btn-secondary">Reset</button>
-        </div>
-    </div>
-    <button id="view-toggle-btn" class="view-toggle-btn"></button>
-    <button id="settings-toggle-btn" class="settings-toggle-btn hidden">⚙️</button>
     <div id="error-overlay" class="error-overlay">
         <div class="error-content">
             <button class="error-close" id="error-close">×</button>

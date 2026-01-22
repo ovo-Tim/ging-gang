@@ -10,16 +10,12 @@ import { uploadPfp } from './api/pfp.js';
 import { initErrorHandler, show_error, handle_auth_error, handle_connection_error } from './ui/errorHandler.js';
 import { initContactList, render_contact_list, set_active_contacts_view } from './ui/contactList.js';
 import { initMessagePanel, update_mid_panel, scroll_to_bottom } from './ui/messagePanel.js';
-import { initCanvasView, search_new_return_map, startCanvasAnimation } from './ui/canvasView.js';
-import { initSearchSettings, toggle_settings_panel, update_settings_panel_visibility } from './ui/searchSettings.js';
 
 // DOM element references
 const left_panel = document.querySelector('.left_panel');
 const mid_panel = document.querySelector('.mid_panel');
 const right_panel = document.querySelector('.right_panel');
-const find_canvas = document.querySelector('#find_canvas');
-const view_toggle_btn = document.querySelector('#view-toggle-btn');
-const settings_toggle_btn = document.querySelector('#settings-toggle-btn');
+const find_friends_btn = document.querySelector('#find-friends-btn');
 const detail_name = document.querySelector('#detail-name');
 const detail_id = document.querySelector('#detail-id');
 const detail_description = document.querySelector('#detail-description');
@@ -28,7 +24,11 @@ const send_btn = document.querySelector('.mid_panel_new_chat_send');
 const mid_panel_new_chat = document.querySelector('.mid_panel_new_chat');
 const logout_btn = document.querySelector('#logout-btn');
 const clear_bot_history_btn = document.querySelector('#clear-bot-history-btn');
-const edit_profile_btn = document.querySelector('#edit-profile-btn');
+const user_name_card = document.querySelector('#user-name-card');
+const user_name_display = document.querySelector('#user-name-display');
+const user_name_card_avatar = document.querySelector('#user-name-card-avatar');
+const user_name_card_avatar_img = document.querySelector('#user-name-card-avatar-img');
+const user_name_card_initial = document.querySelector('#user-name-card-initial');
 const profile_card_overlay = document.querySelector('#profile-card-overlay');
 const profile_card_close = document.querySelector('#profile-card-close');
 const profile_card_cancel = document.querySelector('#profile-card-cancel');
@@ -41,6 +41,66 @@ const profile_nickname = document.querySelector('#profile-nickname');
 const profile_email = document.querySelector('#profile-email');
 const profile_card_error = document.querySelector('#profile-card-error');
 const profile_card_error_text = document.querySelector('#profile-card-error-text');
+const sidebar_resize_handle = document.querySelector('#sidebar-resize-handle');
+
+// Sidebar resize functionality
+function initSidebarResize() {
+    const STORAGE_KEY = 'sidebar-width';
+    const MIN_WIDTH = 200;
+    const MAX_WIDTH = 600;
+    
+    // Load saved width from localStorage
+    const savedWidth = localStorage.getItem(STORAGE_KEY);
+    if (savedWidth) {
+        const width = parseInt(savedWidth, 10);
+        if (width >= MIN_WIDTH && width <= MAX_WIDTH) {
+            document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
+        }
+    }
+    
+    let isResizing = false;
+    let startX = 0;
+    let startWidth = 0;
+    
+    function startResize(e) {
+        isResizing = true;
+        startX = e.clientX;
+        startWidth = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width'), 10);
+        sidebar_resize_handle.classList.add('resizing');
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+        e.preventDefault();
+    }
+    
+    function doResize(e) {
+        if (!isResizing) return;
+        
+        const diff = e.clientX - startX;
+        let newWidth = startWidth + diff;
+        
+        // Constrain width
+        newWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, newWidth));
+        
+        document.documentElement.style.setProperty('--sidebar-width', `${newWidth}px`);
+    }
+    
+    function stopResize() {
+        if (!isResizing) return;
+        
+        isResizing = false;
+        sidebar_resize_handle.classList.remove('resizing');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        
+        // Save width to localStorage
+        const currentWidth = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width'), 10);
+        localStorage.setItem(STORAGE_KEY, currentWidth.toString());
+    }
+    
+    sidebar_resize_handle.addEventListener('mousedown', startResize);
+    document.addEventListener('mousemove', doResize);
+    document.addEventListener('mouseup', stopResize);
+}
 
 // Initialize error handler
 initErrorHandler({
@@ -57,6 +117,7 @@ initContactList({
     contact_list: document.querySelector('#contact-list'),
     friends_tab_btn: document.querySelector('#friends-tab'),
     pending_tab_btn: document.querySelector('#pending-tab'),
+    blocked_tab_btn: document.querySelector('#blocked-tab'),
     contacts_search: document.querySelector('#contacts-search')
 }, (contact) => {
     display_contact_details(contact);
@@ -68,41 +129,6 @@ initContactList({
 // Initialize message panel
 initMessagePanel({
     mid_panel_chats: document.querySelector('.mid_panel_chats')
-});
-
-// Initialize canvas view
-initCanvasView({
-    find_canvas: find_canvas,
-    tooltip: document.querySelector('#tooltip'),
-    tooltip_username: document.querySelector('#tooltip-username'),
-    tooltip_description: document.querySelector('#tooltip-description'),
-    tooltip_pending: document.querySelector('#tooltip-pending')
-}, null, () => {
-    update_left_panel();
-});
-
-// Initialize search settings
-initSearchSettings({
-    search_settings_panel: document.querySelector('#search-settings-panel'),
-    main_weight_slider: document.querySelector('#main-weight'),
-    personality_weight_slider: document.querySelector('#personality-weight'),
-    hobbies_weight_slider: document.querySelector('#hobbies-weight'),
-    profession_weight_slider: document.querySelector('#profession-weight'),
-    main_weight_value: document.querySelector('#main-weight-value'),
-    personality_weight_value: document.querySelector('#personality-weight-value'),
-    hobbies_weight_value: document.querySelector('#hobbies-weight-value'),
-    profession_weight_value: document.querySelector('#profession-weight-value'),
-    apply_weights_btn: document.querySelector('#apply-weights-btn'),
-    reset_weights_btn: document.querySelector('#reset-weights-btn')
-}, async () => {
-    try {
-        const contacts = await search_new_return_map();
-        contacts.sort((a, b) => a.contact.distance - b.contact.distance);
-        appState.setCurrentContactParticles(contacts);
-    } catch (error) {
-        console.error('Failed to refresh search:', error);
-        show_error('Search Failed', 'Unable to search with new weights. Please try again.');
-    }
 });
 
 // Helper functions
@@ -163,23 +189,6 @@ function set_right_panel_visibility(next_state) {
     apply_right_panel_visibility();
 }
 
-function update_view_mode() {
-    if (appState.getFindView()) {
-        find_canvas.classList.remove('hidden');
-        settings_toggle_btn.classList.remove('hidden');
-        // Show settings panel by default when entering find view
-        update_settings_panel_visibility();
-        view_toggle_btn.textContent = `×`;
-        document.querySelector('#tooltip').hidden = false;
-    } else {
-        find_canvas.classList.add('hidden');
-        settings_toggle_btn.classList.add('hidden');
-        document.querySelector('#search-settings-panel').classList.add('collapsed');
-        document.querySelector('#tooltip').hidden = true;
-        view_toggle_btn.textContent = `+`;
-        apply_right_panel_visibility();
-    }
-}
 
 async function UIsend_message() {
     const selected_userId = appState.getSelectedUserId();
@@ -231,13 +240,9 @@ textarea.addEventListener(`keydown`, (e) => {
     }
 });
 
-view_toggle_btn.addEventListener('click', () => {
-    appState.setFindView(!appState.getFindView());
-    update_view_mode();
-});
-
-settings_toggle_btn.addEventListener('click', () => {
-    toggle_settings_panel();
+// Navigate to find friends page
+find_friends_btn.addEventListener('click', () => {
+    window.location.href = '/find/';
 });
 
 // Logout functionality
@@ -327,6 +332,29 @@ function updateProfilePictureDisplay(user, userId) {
     };
 }
 
+function updateUserNameCard(user) {
+    if (!user_name_display || !user_name_card_avatar || !user_name_card_avatar_img || !user_name_card_initial) return;
+    const name = user?.nickname || '—';
+    user_name_display.textContent = name;
+    user_name_card_initial.textContent = name !== '—' ? name.charAt(0).toUpperCase() : '—';
+    if (user?.id) {
+        const pfpUrl = `${window.SERVER_CONFIG.baseUrl}/pfp/${user.id}?t=${Date.now()}`;
+        user_name_card_avatar_img.alt = name;
+        user_name_card_avatar_img.src = pfpUrl;
+        user_name_card_avatar_img.onload = () => {
+            user_name_card_avatar_img.style.display = 'block';
+            user_name_card_avatar.classList.add('has-image');
+        };
+        user_name_card_avatar_img.onerror = () => {
+            user_name_card_avatar_img.style.display = 'none';
+            user_name_card_avatar.classList.remove('has-image');
+        };
+    } else {
+        user_name_card_avatar_img.style.display = 'none';
+        user_name_card_avatar.classList.remove('has-image');
+    }
+}
+
 async function showProfileCard() {
     const user = await loadUserInfo();
     if (!user) {
@@ -340,6 +368,9 @@ async function showProfileCard() {
 
     // Update profile picture
     updateProfilePictureDisplay(user, user.id);
+
+    // Update sidebar user-name card
+    updateUserNameCard(user);
 
     // Show the card
     profile_card_overlay.classList.add('show');
@@ -365,8 +396,8 @@ function hideProfileCardError() {
     profile_card_error_text.textContent = '';
 }
 
-// Edit profile button click - show profile card
-edit_profile_btn?.addEventListener('click', () => {
+// User name card click - show profile card
+user_name_card?.addEventListener('click', () => {
     showProfileCard();
 });
 
@@ -434,6 +465,7 @@ pfp_file_input?.addEventListener('change', async (e) => {
         const user = await loadUserInfo();
         if (user) {
             updateProfilePictureDisplay(user, user.id);
+            updateUserNameCard(user);
         }
         
         // Refresh profile pictures cache for current user
@@ -509,23 +541,23 @@ pfp_file_input?.addEventListener('change', async (e) => {
     }
 });
 
-// Initialize view mode
-view_toggle_btn.textContent = `×`;
-update_view_mode();
+// Initialize sidebar resize
+initSidebarResize();
 
-// Initialize contacts and canvas on load
+// Set find view to false (chat view only)
+appState.setFindView(false);
+// Set right panel visible by default
+set_right_panel_visibility(true);
+
+// Initialize contacts on load
 (async () => {
     try {
         const selfId = await initSelfId();
         setSelfId(selfId);
         update_left_panel();
         render_contact_list();
-
-        // Initialize canvas with search results
-        const contacts = await search_new_return_map();
-        contacts.sort((a, b) => a.contact.distance - b.contact.distance);
-        appState.setCurrentContactParticles(contacts);
-        startCanvasAnimation();
+        const user = await loadUserInfo();
+        if (user) updateUserNameCard(user);
     } catch (err) {
         console.error('Initialization failed:', err);
         if (err.message && err.message.includes('401')) {

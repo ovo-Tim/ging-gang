@@ -22,7 +22,7 @@ export class Contact {
         // Use typeof check to allow 0.0 as a valid distance value
         this.distance = (typeof options.distance === 'number') ? options.distance : Infinity;
         this.description = options.description || '';
-        // Use default pfp if pfp_url is null or missing
+        // Use user-specific pfp endpoint if pfp_url is null or missing
         if (options.pfp_url === null || options.pfp_url === undefined || options.pfp_url === '') {
             // Get base URL from SERVER_CONFIG if available, otherwise construct it
             let baseUrl = 'http://127.0.0.1:3000'; // default fallback
@@ -35,7 +35,7 @@ export class Contact {
                     // Use default fallback
                 }
             }
-            this.pfp_url = `${baseUrl}/pfp/default`;
+            this.pfp_url = `${baseUrl}/pfp/${this.id}`;
         } else {
             this.pfp_url = options.pfp_url;
         }

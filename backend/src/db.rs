@@ -30,6 +30,8 @@ const DB_MARK_READ_SQL: &str = include_str!("sql/mark_read.sql");
 
 const DB_GET_UNREAD_COUNT_SQL: &str = include_str!("sql/get_unread_count.sql");
 const DB_GET_FRIEND_LIST_SQL: &str = include_str!("sql/get_friend_list.sql");
+const DB_GET_PFP_SQL: &str = include_str!("sql/get_pfp.sql");
+const DB_SET_PFP_SQL: &str = include_str!("sql/set_pfp.sql");
 
 pub struct Db {
     client: tokio_postgres::Client,
@@ -376,5 +378,35 @@ impl DBTraits for Db {
         }
 
         Ok(results)
+    }
+
+    async fn get_pfp(
+        &self,
+        user_id: i32,
+    ) -> Result<Option<(Vec<u8>, String)>, Error> {
+        let row = self
+            .client
+            .query_opt(DB_GET_PFP_SQL, &[&user_id])
+            .await?;
+
+        if let Some(row) = row {
+            let data: Vec<u8> = row.get("avatar_data");
+            let mime: String = row.get("mime_type");
+            Ok(Some((data, mime)))
+        } else {
+            Ok(None)
+        }
+    }
+
+    async fn set_pfp(
+        &self,
+        user_id: i32,
+        avatar_data: &[u8],
+        mime_type: &str,
+    ) -> Result<(), Error> {
+        self.client
+            .execute(DB_SET_PFP_SQL, &[&user_id, &avatar_data, &mime_type])
+            .await?;
+        Ok(())
     }
 }

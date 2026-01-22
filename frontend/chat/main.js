@@ -6,6 +6,7 @@ import { BOT_CONTACT_ID, clearBotHistory } from './api/bot.js';
 import { getContacts } from './api/contacts.js';
 import { sendMessage, initSelfId } from './api/messages.js';
 import { setSelfId } from './api/websocket.js';
+import { uploadPfp } from './api/pfp.js';
 import { initErrorHandler, show_error, handle_auth_error, handle_connection_error } from './ui/errorHandler.js';
 import { initContactList, render_contact_list, set_active_contacts_view } from './ui/contactList.js';
 import { initMessagePanel, update_mid_panel, scroll_to_bottom } from './ui/messagePanel.js';
@@ -27,6 +28,19 @@ const send_btn = document.querySelector('.mid_panel_new_chat_send');
 const mid_panel_new_chat = document.querySelector('.mid_panel_new_chat');
 const logout_btn = document.querySelector('#logout-btn');
 const clear_bot_history_btn = document.querySelector('#clear-bot-history-btn');
+const edit_profile_btn = document.querySelector('#edit-profile-btn');
+const profile_card_overlay = document.querySelector('#profile-card-overlay');
+const profile_card_close = document.querySelector('#profile-card-close');
+const profile_card_cancel = document.querySelector('#profile-card-cancel');
+const pfp_file_input = document.querySelector('#pfp-file-input');
+const profile_picture_preview = document.querySelector('#profile-picture-preview');
+const profile_picture_img = document.querySelector('#profile-picture-img');
+const profile_picture_placeholder = document.querySelector('#profile-picture-placeholder');
+const profile_user_id = document.querySelector('#profile-user-id');
+const profile_nickname = document.querySelector('#profile-nickname');
+const profile_email = document.querySelector('#profile-email');
+const profile_card_error = document.querySelector('#profile-card-error');
+const profile_card_error_text = document.querySelector('#profile-card-error-text');
 
 // Initialize error handler
 initErrorHandler({
@@ -262,6 +276,231 @@ clear_bot_history_btn?.addEventListener('click', async () => {
     } finally {
         clear_bot_history_btn.disabled = false;
         clear_bot_history_btn.textContent = 'Clear History';
+    }
+});
+
+// Profile card functionality
+async function loadUserInfo() {
+    try {
+        const response = await fetch(`${window.SERVER_CONFIG.baseUrl}/me`, {
+            method: 'GET',
+            credentials: 'include',
+            cache: 'no-store',
+        });
+        if (!response.ok) {
+            if (response.status === 401) {
+                handle_auth_error();
+                return null;
+            }
+            throw new Error(`Failed to load user info: ${response.status}`);
+        }
+        const data = await response.json();
+        return data?.user || null;
+    } catch (error) {
+        console.error('Failed to load user info:', error);
+        show_error('Load Failed', 'Unable to load user information. Please try again.');
+        return null;
+    }
+}
+
+function updateProfilePictureDisplay(user, userId) {
+    const pfpUrl = `${window.SERVER_CONFIG.baseUrl}/pfp/${userId}?t=${Date.now()}`;
+    profile_picture_img.src = pfpUrl;
+    
+    // Set placeholder with first letter of nickname
+    if (user && user.nickname) {
+        profile_picture_placeholder.textContent = user.nickname.charAt(0).toUpperCase();
+    }
+    
+    profile_picture_img.onload = () => {
+        profile_picture_img.classList.add('show');
+        profile_picture_preview.classList.add('has-image');
+    };
+    profile_picture_img.onerror = () => {
+        profile_picture_img.classList.remove('show');
+        profile_picture_preview.classList.remove('has-image');
+    };
+}
+
+async function showProfileCard() {
+    const user = await loadUserInfo();
+    if (!user) {
+        return;
+    }
+
+    // Update user info in card
+    profile_user_id.textContent = user.id || '—';
+    profile_nickname.textContent = user.nickname || '—';
+    profile_email.textContent = user.email || '—';
+
+    // Update profile picture
+    updateProfilePictureDisplay(user, user.id);
+
+    // Show the card
+    profile_card_overlay.classList.add('show');
+}
+
+function hideProfileCard() {
+    profile_card_overlay.classList.remove('show');
+    pfp_file_input.value = '';
+    hideProfileCardError();
+}
+
+function showProfileCardError(message) {
+    profile_card_error_text.textContent = message;
+    profile_card_error.style.display = 'flex';
+    // Auto-hide after 5 seconds
+    setTimeout(() => {
+        hideProfileCardError();
+    }, 5000);
+}
+
+function hideProfileCardError() {
+    profile_card_error.style.display = 'none';
+    profile_card_error_text.textContent = '';
+}
+
+// Edit profile button click - show profile card
+edit_profile_btn?.addEventListener('click', () => {
+    showProfileCard();
+});
+
+// Close profile card
+profile_card_close?.addEventListener('click', () => {
+    hideProfileCard();
+});
+
+profile_card_cancel?.addEventListener('click', () => {
+    hideProfileCard();
+});
+
+// Close on overlay click (outside card)
+profile_card_overlay?.addEventListener('click', (e) => {
+    if (e.target === profile_card_overlay) {
+        hideProfileCard();
+    }
+});
+
+// Close on ESC key
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && profile_card_overlay?.classList.contains('show')) {
+        hideProfileCard();
+    }
+});
+
+// Profile picture upload functionality
+pfp_file_input?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+        return;
+    }
+
+    // Hide any previous errors
+    hideProfileCardError();
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+        showProfileCardError('Invalid File: Please select an image file.');
+        pfp_file_input.value = '';
+        return;
+    }
+
+    // Validate file size (10MB limit)
+    const maxSize = 10 * 1024 * 1024; // 10MB
+    if (file.size > maxSize) {
+        showProfileCardError('File Too Large: Image must be smaller than 10MB.');
+        pfp_file_input.value = '';
+        return;
+    }
+
+    // Show loading state
+    const uploadBtn = document.querySelector('.profile-picture-upload-btn');
+    const originalText = uploadBtn.textContent;
+    uploadBtn.textContent = 'Uploading...';
+    uploadBtn.disabled = true;
+
+    try {
+        await uploadPfp(file);
+        
+        // Clear the file input
+        pfp_file_input.value = '';
+        
+        // Refresh profile picture display
+        const user = await loadUserInfo();
+        if (user) {
+            updateProfilePictureDisplay(user, user.id);
+        }
+        
+        // Refresh profile pictures cache for current user
+        const selfId = await initSelfId();
+        const newPfpUrl = `${window.SERVER_CONFIG.baseUrl}/pfp/${selfId}?t=${Date.now()}`;
+        
+        // Update or create profile picture in cache
+        if (pfps.has(selfId)) {
+            const img = pfps.get(selfId);
+            img.src = newPfpUrl;
+            pfps_status.set(selfId, 'loading');
+            img.onload = () => {
+                pfps_status.set(selfId, 'ready');
+            };
+            img.onerror = () => {
+                pfps_status.set(selfId, 'broken');
+            };
+        } else {
+            const img = new Image();
+            img.src = newPfpUrl;
+            pfps.set(selfId, img);
+            pfps_status.set(selfId, 'loading');
+            img.onload = () => {
+                pfps_status.set(selfId, 'ready');
+            };
+            img.onerror = () => {
+                pfps_status.set(selfId, 'broken');
+            };
+        }
+        
+        // Small delay to ensure server has processed the upload
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+        // Update contact object in contacts_by_id to force refresh
+        const selfContact = appState.contacts_by_id.get(selfId);
+        const newPfpUrlWithCache = `${window.SERVER_CONFIG.baseUrl}/pfp/${selfId}?t=${Date.now()}`;
+        if (selfContact) {
+            // Update pfp_url with cache busting
+            selfContact.pfp_url = newPfpUrlWithCache;
+        } else {
+            // Create a contact object for self if it doesn't exist
+            appState.contacts_by_id.set(selfId, {
+                id: selfId,
+                name: user?.nickname || 'You',
+                pfp_url: newPfpUrlWithCache
+            });
+        }
+        
+        // Refresh contacts list first
+        await update_left_panel();
+        
+        // Force clear and refresh message panel to show updated profile pictures
+        // Clear first to remove old cached images
+        await update_mid_panel(true);
+        // Small delay to ensure DOM is cleared
+        await new Promise(resolve => setTimeout(resolve, 50));
+        // Then refresh with new images
+        await update_mid_panel();
+        
+        // Show success message (optional)
+        console.log('Profile picture updated successfully');
+    } catch (err) {
+        console.error('Failed to upload profile picture:', err);
+        if (err.message && err.message.includes('401')) {
+            handle_auth_error();
+            hideProfileCard();
+        } else {
+            showProfileCardError(err.message || 'Upload Failed: Unable to upload profile picture. Please try again.');
+        }
+    } finally {
+        uploadBtn.textContent = originalText;
+        uploadBtn.disabled = false;
     }
 });
 

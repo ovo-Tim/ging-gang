@@ -455,6 +455,109 @@ pub async fn get_default_pfp() -> impl IntoResponse {
     }
 }
 
+pub async fn get_pfp(
+    State(state): State<Arc<crate::state::State>>,
+    Path(user_id): Path<i32>,
+) -> impl IntoResponse {
+    match state.db.get_pfp(user_id).await {
+        Ok(Some((data, mime))) => axum::response::Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::CACHE_CONTROL, "public, max-age=3600")
+            .body(axum::body::Body::from(data))
+            .unwrap()
+            .into_response(),
+        Ok(None) => {
+            // Return default pfp if user doesn't have one
+            match tokio::fs::read("resource/default_pfp.jpeg").await {
+                Ok(data) => axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "image/jpeg")
+                    .header(header::CACHE_CONTROL, "public, max-age=3600")
+                    .body(axum::body::Body::from(data))
+                    .unwrap()
+                    .into_response(),
+                Err(e) => {
+                    warn!("Failed to read default pfp: {}", e);
+                    (StatusCode::INTERNAL_SERVER_ERROR, "Failed to load profile picture").into_response()
+                }
+            }
+        }
+        Err(e) => {
+            warn!("Get pfp failed: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, "Database error").into_response()
+        }
+    }
+}
+
+pub async fn edit_pfp(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    mut multipart: Multipart,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    let mut image_data: Option<Vec<u8>> = None;
+    let mut mime_type: String = "application/octet-stream".to_string();
+
+    while let Some(field) = multipart.next_field().await.unwrap_or(None) {
+        let name = field.name().unwrap_or("").to_string();
+        if name == "image" {
+            if let Some(ct) = field.content_type() {
+                mime_type = ct.to_string();
+            }
+            if let Ok(bytes) = field.bytes().await {
+                image_data = Some(bytes.to_vec());
+            }
+        }
+    }
+
+    let image_data = match image_data {
+        Some(data) => data,
+        None => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error": "Missing image file"})),
+            )
+                .into_response();
+        }
+    };
+
+    // Validate mime type is an image
+    if !mime_type.starts_with("image/") {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "File must be an image"})),
+        )
+            .into_response();
+    }
+
+    match state.db.set_pfp(user.id, &image_data, &mime_type).await {
+        Ok(_) => (
+            StatusCode::OK,
+            Json(json!({"msg": "Profile picture updated"})),
+        )
+            .into_response(),
+        Err(e) => {
+            warn!("Set pfp failed: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
 pub async fn get_chat_history(
     State(state): State<Arc<crate::state::State>>,
     auth_session: AuthSession<Backend>,

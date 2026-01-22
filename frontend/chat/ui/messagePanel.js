@@ -46,7 +46,16 @@ export async function update_mid_panel(clear_only = false) {
         let contact = contacts_by_id.get(message_user_id);
         if (is_from_self) {
             // For messages from ourselves, show "You"
-            contact = contact || { name: 'You', pfp_url: null };
+            // Use contact from contacts_by_id if available, otherwise create one with proper pfp_url
+            if (!contact) {
+                contact = { 
+                    name: 'You', 
+                    pfp_url: `${SERVER_CONFIG.baseUrl}/pfp/${message_user_id}?t=${Date.now()}`
+                };
+            } else if (!contact.pfp_url) {
+                // Ensure pfp_url is set even if contact exists but doesn't have pfp_url
+                contact.pfp_url = `${SERVER_CONFIG.baseUrl}/pfp/${message_user_id}?t=${Date.now()}`;
+            }
         } else {
             // For messages from the selected contact, use their info
             contact = contact || contacts_by_id.get(selected_userId) || { name: 'Unknown', pfp_url: null };
@@ -88,16 +97,27 @@ export async function update_mid_panel(clear_only = false) {
         // Update profile picture
         const pfpElement = node.querySelector('.message-pfp');
         if (pfpElement) {
-            // Always use pfp_url (which defaults to /pfp/default if null)
-            const pfpUrl = contact.pfp_url || `${SERVER_CONFIG.baseUrl}/pfp/default`;
+            // Always use pfp_url (which defaults to /pfp/{user_id} if null)
+            let pfpUrl = contact.pfp_url || `${SERVER_CONFIG.baseUrl}/pfp/${message_user_id}`;
+            // Add cache busting timestamp if URL doesn't already have one
+            if (!pfpUrl.includes('?t=')) {
+                pfpUrl = `${pfpUrl}?t=${Date.now()}`;
+            }
 
-            // Check if image already exists and has the correct URL (using data attribute to avoid URL normalization issues)
+            // Check if image already exists and compare base URL (without timestamp)
             const existingImg = pfpElement.querySelector('img');
-            const currentPfpUrl = existingImg?.getAttribute('data-pfp-url');
-            if (existingImg && currentPfpUrl === pfpUrl) {
-                // Image already exists with correct URL, no need to recreate
+            const currentPfpUrl = existingImg?.getAttribute('data-pfp-url') || '';
+            // Extract base URL (without query params) for comparison
+            const basePfpUrl = pfpUrl.split('?')[0];
+            const baseCurrentPfpUrl = currentPfpUrl.split('?')[0];
+            
+            // Only update if base URL changed (ignore timestamp differences)
+            if (existingImg && baseCurrentPfpUrl === basePfpUrl && baseCurrentPfpUrl !== '') {
+                // Image already exists with correct base URL, but update timestamp to force refresh
+                existingImg.src = pfpUrl;
+                existingImg.setAttribute('data-pfp-url', pfpUrl);
             } else {
-                // Only recreate if URL changed or image doesn't exist
+                // URL changed or image doesn't exist - recreate
                 pfpElement.innerHTML = '';
                 const img = document.createElement('img');
                 img.src = pfpUrl;

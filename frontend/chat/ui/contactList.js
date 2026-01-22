@@ -60,8 +60,8 @@ export function render_contact_list() {
 
         const pfp = document.createElement('div');
         pfp.classList.add('contact-pfp');
-        // Always use pfp_url (which defaults to /pfp/default if null)
-        const pfpUrl = contact.pfp_url || `${SERVER_CONFIG.baseUrl}/pfp/default`;
+        // Always use pfp_url (which defaults to /pfp/{user_id} if null)
+        const pfpUrl = contact.pfp_url || `${SERVER_CONFIG.baseUrl}/pfp/${contact.id}`;
         const img = document.createElement('img');
         img.src = pfpUrl;
         img.alt = contact.name;

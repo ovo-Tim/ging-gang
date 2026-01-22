@@ -55,6 +55,11 @@ pub async fn init(backend: &Backend) -> Router {
         .route("/chat/image/{msg_id}", get(apis::get_chat_image))
         .route("/chat/mark_read", post(apis::mark_chat_read))
         .route("/pfp/default", get(apis::get_default_pfp))
+        .route("/pfp/{user_id}", get(apis::get_pfp))
+        .route(
+            "/pfp",
+            post(apis::edit_pfp).layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
         .route("/chat/unread_summary", get(apis::get_unread_summary))
         .route("/friends", get(apis::get_friend_list))
         .route("/friends/similar", get(apis::get_similar_friends))

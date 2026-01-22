@@ -112,4 +112,16 @@ pub trait DBTraits: Sized {
         profession_weight: f32,
         limit: i64,
     ) -> impl Future<Output = Result<Vec<(User, f64)>, Error>> + Send;
+
+    fn get_pfp(
+        &self,
+        user_id: i32,
+    ) -> impl Future<Output = Result<Option<(Vec<u8>, String)>, Error>> + Send;
+
+    fn set_pfp(
+        &self,
+        user_id: i32,
+        avatar_data: &[u8],
+        mime_type: &str,
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 }

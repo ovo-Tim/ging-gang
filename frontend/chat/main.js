@@ -299,7 +299,7 @@ async function search_new_return_map() {
     const DISTANCE_SCALE = 0.5;
     const MIN_DISTANCE = 0.15; // Minimum distance for contacts (even if distance is 0)
     const MAX_DISTANCE = 0.8; // Maximum distance cap to keep contacts visible
-    
+
     if (distances.length === 0) {
         console.warn('[search_new_return_map] No valid distances found, using default distance');
         contacts.forEach(contact => {
@@ -780,7 +780,7 @@ async function update_mid_panel(clear_only = false) {
         if (pfpElement) {
             // Always use pfp_url (which defaults to /pfp/default if null)
             const pfpUrl = contact.pfp_url || `${SERVER_CONFIG.baseUrl}/pfp/default`;
-            
+
             // Check if image already exists and has the correct URL (using data attribute to avoid URL normalization issues)
             const existingImg = pfpElement.querySelector('img');
             const currentPfpUrl = existingImg?.getAttribute('data-pfp-url');

@@ -60,15 +60,25 @@ impl GetUserDescription {
         }
 
         // 2. No existing stream: start a new streaming job in the background.
-        // Only add the system prompt if chat_history is empty.
-        let mut messages = if chat_history.is_empty() {
-            vec![serde_json::json!({
+        // Always prepend the system prompt, unless it's already present in the chat history.
+        let mut messages = Vec::with_capacity(chat_history.len() + 1);
+
+        // Check if the first message is already a system message
+        let has_system_prompt = chat_history
+            .first()
+            .and_then(|m| m.get("role"))
+            .and_then(|r| r.as_str())
+            .map(|r| r == "system")
+            .unwrap_or(false);
+
+        // Add system prompt if not already present
+        if !has_system_prompt {
+            messages.push(serde_json::json!({
                 "role": "system",
                 "content": self.prompt,
-            })]
-        } else {
-            Vec::with_capacity(chat_history.len())
-        };
+            }));
+        }
+
         messages.extend(chat_history);
 
         {

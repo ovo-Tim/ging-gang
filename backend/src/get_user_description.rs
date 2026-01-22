@@ -125,6 +125,11 @@ impl GetUserDescription {
                 return;
             }
 
+            // Only parse if we find the "<interaction_ends/>" flag
+            if !full_text.contains("<interaction_ends/>") {
+                return;
+            }
+
             if let Err(e) =
                 persist_description_and_embeddings(user_id, &full_text, &state_clone).await
             {

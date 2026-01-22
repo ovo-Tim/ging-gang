@@ -778,18 +778,28 @@ async function update_mid_panel(clear_only = false) {
         // Update profile picture
         const pfpElement = node.querySelector('.message-pfp');
         if (pfpElement) {
-            pfpElement.innerHTML = '';
             // Always use pfp_url (which defaults to /pfp/default if null)
             const pfpUrl = contact.pfp_url || `${SERVER_CONFIG.baseUrl}/pfp/default`;
-            const img = document.createElement('img');
-            img.src = pfpUrl;
-            img.alt = contact.name;
-            img.onerror = () => {
-                // Fallback to initial if image fails to load
+            
+            // Check if image already exists and has the correct URL (using data attribute to avoid URL normalization issues)
+            const existingImg = pfpElement.querySelector('img');
+            const currentPfpUrl = existingImg?.getAttribute('data-pfp-url');
+            if (existingImg && currentPfpUrl === pfpUrl) {
+                // Image already exists with correct URL, no need to recreate
+            } else {
+                // Only recreate if URL changed or image doesn't exist
                 pfpElement.innerHTML = '';
-                pfpElement.textContent = contact.name.charAt(0).toUpperCase();
-            };
-            pfpElement.appendChild(img);
+                const img = document.createElement('img');
+                img.src = pfpUrl;
+                img.setAttribute('data-pfp-url', pfpUrl);
+                img.alt = contact.name;
+                img.onerror = () => {
+                    // Fallback to initial if image fails to load
+                    pfpElement.innerHTML = '';
+                    pfpElement.textContent = contact.name.charAt(0).toUpperCase();
+                };
+                pfpElement.appendChild(img);
+            }
         }
 
         // Update username

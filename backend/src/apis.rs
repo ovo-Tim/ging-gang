@@ -450,7 +450,11 @@ pub async fn get_default_pfp() -> impl IntoResponse {
             .into_response(),
         Err(e) => {
             warn!("Failed to read default pfp: {}", e);
-            (StatusCode::INTERNAL_SERVER_ERROR, "Failed to load default profile picture").into_response()
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to load default profile picture",
+            )
+                .into_response()
         }
     }
 }
@@ -479,7 +483,11 @@ pub async fn get_pfp(
                     .into_response(),
                 Err(e) => {
                     warn!("Failed to read default pfp: {}", e);
-                    (StatusCode::INTERNAL_SERVER_ERROR, "Failed to load profile picture").into_response()
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Failed to load profile picture",
+                    )
+                        .into_response()
                 }
             }
         }

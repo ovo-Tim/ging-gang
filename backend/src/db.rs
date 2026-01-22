@@ -380,14 +380,8 @@ impl DBTraits for Db {
         Ok(results)
     }
 
-    async fn get_pfp(
-        &self,
-        user_id: i32,
-    ) -> Result<Option<(Vec<u8>, String)>, Error> {
-        let row = self
-            .client
-            .query_opt(DB_GET_PFP_SQL, &[&user_id])
-            .await?;
+    async fn get_pfp(&self, user_id: i32) -> Result<Option<(Vec<u8>, String)>, Error> {
+        let row = self.client.query_opt(DB_GET_PFP_SQL, &[&user_id]).await?;
 
         if let Some(row) = row {
             let data: Vec<u8> = row.get("avatar_data");

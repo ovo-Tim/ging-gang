@@ -10,8 +10,8 @@ use axum::{
 use axum_login::AuthSession;
 use futures::{sink::SinkExt, stream::StreamExt};
 use std::sync::Arc;
-use tokio::sync::mpsc;
 use std::time::Duration;
+use tokio::sync::mpsc;
 
 pub async fn msg_handler(
     ws: WebSocketUpgrade,
@@ -59,9 +59,9 @@ async fn handle_socket(socket: WebSocket, state: Arc<crate::state::State>, user_
     while let Some(Ok(msg)) = receiver.next().await {
         match msg {
             Message::Close(_) => break,
- 
-            Message::Ping(_) => {}, 
-            Message::Pong(_) => {}, 
+
+            Message::Ping(_) => {}
+            Message::Pong(_) => {}
             _ => {}
         }
     }

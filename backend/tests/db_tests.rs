@@ -85,7 +85,10 @@ async fn test_get_password_hash() {
         .unwrap()
         .1;
     // Should be SHA256 hash of "password123"
-    assert_eq!(password_hash, "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f");
+    assert_eq!(
+        password_hash,
+        "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f"
+    );
 }
 
 #[tokio::test]

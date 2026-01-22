@@ -126,6 +126,11 @@ pub trait DBTraits: Sized {
         user_id: i32,
     ) -> impl Future<Output = Result<Vec<User>, Error>> + Send;
 
+    fn get_sent_pending_friends(
+        &self,
+        user_id: i32,
+    ) -> impl Future<Output = Result<Vec<User>, Error>> + Send;
+
     fn find_similar_users(
         &self,
         user_id: i32,

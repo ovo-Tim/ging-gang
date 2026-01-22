@@ -1,6 +1,6 @@
 import { appState } from '../state/appState.js';
 import { SERVER_CONFIG } from '../api/config.js';
-import { acceptFriendRequest, denyFriendRequest } from '../api/contacts.js';
+import { acceptFriendRequest, denyFriendRequest, getSentPendingContactIds } from '../api/contacts.js';
 import { show_error, handle_auth_error } from './errorHandler.js';
 
 let contact_list, friends_tab_btn, pending_tab_btn, contacts_search;
@@ -35,7 +35,15 @@ export function render_contact_list() {
     const active_contacts_view = appState.getActiveContactsView();
     const search_query = appState.getSearchQuery();
     
-    const activeList = contacts_by_status[active_contacts_view] || [];
+    let activeList = contacts_by_status[active_contacts_view] || [];
+    const sentPendingIds = getSentPendingContactIds();
+    
+    // If viewing friends, also include sent pending requests
+    if (active_contacts_view === 'friends') {
+        const sentPendingContacts = contacts_by_status.sentPending || [];
+        activeList = [...activeList, ...sentPendingContacts];
+    }
+    
     friends_tab_btn?.classList.toggle('active', active_contacts_view === 'friends');
     pending_tab_btn?.classList.toggle('active', active_contacts_view === 'pending');
     
@@ -83,8 +91,24 @@ export function render_contact_list() {
         contact_element.appendChild(pfp);
         contact_element.appendChild(username);
 
-        // Add accept/deny buttons for pending contacts
-        if (active_contacts_view === 'pending') {
+        // Check if this is a sent pending request (shown in friends tab)
+        const sentPendingIds = getSentPendingContactIds();
+        const isSentPending = sentPendingIds.has(contact.id);
+        
+        if (isSentPending && active_contacts_view === 'friends') {
+            // Show "request sent" text for sent pending requests in friends tab
+            const statusText = document.createElement('div');
+            statusText.classList.add('contact-status-text');
+            statusText.textContent = 'request sent';
+            statusText.style.fontSize = '0.8em';
+            statusText.style.color = '#888';
+            statusText.style.fontStyle = 'italic';
+            statusText.style.marginLeft = 'auto';
+            contact_element.appendChild(statusText);
+        }
+
+        // Add accept/deny buttons for pending contacts (received requests)
+        if (active_contacts_view === 'pending' && !isSentPending) {
             const actions = document.createElement('div');
             actions.classList.add('contact-actions');
             

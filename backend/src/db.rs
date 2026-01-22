@@ -33,6 +33,7 @@ const DB_GET_UNREAD_COUNT_SQL: &str = include_str!("sql/get_unread_count.sql");
 const DB_GET_FRIEND_LIST_SQL: &str = include_str!("sql/get_friend_list.sql");
 const DB_GET_FRIEND_STATUS_SQL: &str = include_str!("sql/get_friend_status.sql");
 const DB_GET_PENDING_FRIENDS_SQL: &str = include_str!("sql/get_pending_friends.sql");
+const DB_GET_SENT_PENDING_FRIENDS_SQL: &str = include_str!("sql/get_sent_pending_friends.sql");
 const DB_SEND_FRIEND_REQUEST_SQL: &str = include_str!("sql/send_friend_request.sql");
 const DB_ACCEPT_FRIEND_REQUEST_SQL: &str = include_str!("sql/accept_friend_request.sql");
 const DB_DENY_FRIEND_REQUEST_SQL: &str = include_str!("sql/deny_friend_request.sql");
@@ -354,7 +355,7 @@ impl DBTraits for Db {
             _ => {}
         }
         self.client
-            .execute(DB_SEND_FRIEND_REQUEST_SQL, &[&id_a, &id_b])
+            .execute(DB_SEND_FRIEND_REQUEST_SQL, &[&id_a, &id_b, &requester_id])
             .await?;
         Ok(SendFriendRequestOutcome::Sent)
     }
@@ -407,6 +408,24 @@ impl DBTraits for Db {
             .collect();
 
         Ok(pending)
+    }
+
+    async fn get_sent_pending_friends(&self, user_id: i32) -> Result<Vec<User>, Error> {
+        let rows = self
+            .client
+            .query(DB_GET_SENT_PENDING_FRIENDS_SQL, &[&user_id])
+            .await?;
+
+        let sent_pending = rows
+            .iter()
+            .map(|row| User {
+                id: row.get("user_id"),
+                nickname: row.get("nickname"),
+                email: row.get("email"),
+            })
+            .collect();
+
+        Ok(sent_pending)
     }
 
     async fn find_similar_users(

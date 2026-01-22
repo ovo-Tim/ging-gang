@@ -91,6 +91,12 @@ WITH checklist AS (
     ----------------------------------------------------------------
     -- 4. Check explicitly named constraints
     ----------------------------------------------------------------
+    -- Check user_friends.requester_id column
+    SELECT 'Col: user_friends.requester_id', EXISTS(
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'user_friends' AND column_name = 'requester_id'
+    )
+    UNION ALL
     -- Check 'ordered_pair' constraint in user_friends (Ensures user_a_id < user_b_id)
     SELECT 'Constraint: ordered_pair exists', EXISTS(
         SELECT 1 FROM information_schema.table_constraints

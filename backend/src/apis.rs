@@ -726,6 +726,34 @@ pub async fn get_pending_friends(
     }
 }
 
+pub async fn get_sent_pending_friends(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state.db.get_sent_pending_friends(user.id).await {
+        Ok(sent_pending) => (StatusCode::OK, Json(json!({ "sent_pending": sent_pending }))).into_response(),
+        Err(e) => {
+            warn!("Get sent pending friends error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
 pub async fn send_friend_request(
     State(state): State<Arc<crate::state::State>>,
     auth_session: AuthSession<Backend>,

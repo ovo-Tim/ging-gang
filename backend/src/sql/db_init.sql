@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS user_friends (
     user_a_id INTEGER NOT NULL REFERENCES user_base(user_id) ON DELETE CASCADE,
     user_b_id INTEGER NOT NULL REFERENCES user_base(user_id) ON DELETE CASCADE,
     status TEXT NOT NULL CHECK (status IN ('Friends', 'Pending', 'Blocked')),
+    requester_id INTEGER REFERENCES user_base(user_id) ON DELETE CASCADE,
     PRIMARY KEY (user_a_id, user_b_id),
     -- Make sure (user_a_id < user_b_id) to avoid duplicate entries
     CONSTRAINT ordered_pair CHECK (user_a_id < user_b_id)

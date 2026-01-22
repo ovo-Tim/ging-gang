@@ -63,6 +63,7 @@ pub async fn init(backend: &Backend) -> Router {
         .route("/chat/unread_summary", get(apis::get_unread_summary))
         .route("/friends", get(apis::get_friend_list))
         .route("/friends/pending", get(apis::get_pending_friends))
+        .route("/friends/sent_pending", get(apis::get_sent_pending_friends))
         .route("/friends/request", post(apis::send_friend_request))
         .route("/friends/accept", post(apis::accept_friend_request))
         .route("/friends/deny", post(apis::deny_friend_request))

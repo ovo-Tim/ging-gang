@@ -29,10 +29,11 @@ class AppState {
         };
         
         // Contacts state
-        /** @type {{friends: Contact[], pending: Contact[]}} */
+        /** @type {{friends: Contact[], pending: Contact[], sentPending: Contact[]}} */
         this.contacts_by_status = {
             friends: [],
-            pending: []
+            pending: [],
+            sentPending: []
         };
         /** @type {Map<number, Contact>} */
         this.contacts_by_id = new Map();
@@ -116,6 +117,11 @@ class AppState {
         }
         for (const contact of contacts.pending) {
             this.contacts_by_id.set(contact.id, contact);
+        }
+        if (contacts.sentPending) {
+            for (const contact of contacts.sentPending) {
+                this.contacts_by_id.set(contact.id, contact);
+            }
         }
     }
     

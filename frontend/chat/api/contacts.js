@@ -82,24 +82,34 @@ function refreshPendingContacts() {
 }
 
 /**
- * @returns {Promise<{friends: Contact[], pending: Contact[]}>}
+ * @returns {Promise<{friends: Contact[], pending: Contact[], sentPending: Contact[]}>}
  */
 export async function getContacts() {
-    let friends = [], pending = [];
+    let friends = [], pending = [], sentPending = [];
     if (!DEBUGGING) {
-        let res = await fetchApi(`friends`);
-        friends = res.friends || [];
-        pending = res.pending || [];
-        console.log(res);
+        // Fetch friends, pending requests, and sent pending requests
+        const [friendsRes, pendingRes, sentPendingRes] = await Promise.all([
+            fetchApi(`friends`),
+            fetchApi(`friends/pending`),
+            fetchApi(`friends/sent_pending`)
+        ]);
+        friends = friendsRes.friends || [];
+        pending = pendingRes.pending || [];
+        sentPending = sentPendingRes.sent_pending || [];
+        console.log('Friends:', friends, 'Pending:', pending, 'Sent Pending:', sentPending);
         friends = friends.map((v) => {
             return new Contact(v);
         });
         pending = pending.map((v) => {
             return new Contact(v);
         });
+        sentPending = sentPending.map((v) => {
+            return new Contact(v);
+        });
     } else {
         friends = simulatedEnvironment.friends;
         pending = simulatedEnvironment.pending;
+        sentPending = [];
     }
     // Inject the chatbot so it appears as a friend
     const bot = getBotContact();
@@ -111,15 +121,26 @@ export async function getContacts() {
         if (!getPendingContactIds.pendingIds) {
             getPendingContactIds.pendingIds = new Set();
         }
+        // Track all pending contacts (both sent and received)
         getPendingContactIds.pendingIds.clear();
         for (const p of pending) {
             getPendingContactIds.pendingIds.add(p.id);
+        }
+        for (const p of sentPending) {
+            getPendingContactIds.pendingIds.add(p.id);
+        }
+        
+        // Update sent pending IDs from backend
+        sentPendingContactIds.clear();
+        for (const p of sentPending) {
+            sentPendingContactIds.add(p.id);
         }
     }
 
     return {
         friends,
-        pending
+        pending,
+        sentPending
     };
 }
 
@@ -201,6 +222,8 @@ export async function addToPending(contactId) {
                 getPendingContactIds.pendingIds = new Set();
             }
             getPendingContactIds.pendingIds.add(contactId);
+            // Track that we sent this request
+            addSentPendingContactId(contactId);
 
             return { success: true, msg: data.msg };
         } catch (error) {
@@ -252,6 +275,8 @@ export async function acceptFriendRequest(contactId) {
             if (getPendingContactIds.pendingIds) {
                 getPendingContactIds.pendingIds.delete(contactId);
             }
+            // Remove from sent pending if it was there
+            removeSentPendingContactId(contactId);
 
             return { success: true, msg: data.msg };
         } catch (error) {
@@ -302,6 +327,8 @@ export async function denyFriendRequest(contactId) {
             if (getPendingContactIds.pendingIds) {
                 getPendingContactIds.pendingIds.delete(contactId);
             }
+            // Remove from sent pending if it was there
+            removeSentPendingContactId(contactId);
 
             return { success: true, msg: data.msg };
         } catch (error) {
@@ -332,3 +359,29 @@ export function getPendingContactIds() {
 
 // Initialize the pending IDs set for non-debugging mode
 getPendingContactIds.pendingIds = null;
+
+// Track sent pending requests (contacts where current user sent the request)
+let sentPendingContactIds = new Set();
+
+/**
+ * @returns {Set<number>}
+ */
+export function getSentPendingContactIds() {
+    return sentPendingContactIds;
+}
+
+/**
+ * Mark a contact as having a sent pending request
+ * @param {number} contactId
+ */
+export function addSentPendingContactId(contactId) {
+    sentPendingContactIds.add(contactId);
+}
+
+/**
+ * Remove a contact from sent pending requests
+ * @param {number} contactId
+ */
+export function removeSentPendingContactId(contactId) {
+    sentPendingContactIds.delete(contactId);
+}

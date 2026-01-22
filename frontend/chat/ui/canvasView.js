@@ -20,6 +20,7 @@ let find_canvas, find_canvas_ctx, tooltip, tooltip_username, tooltip_description
 let preview_camera;
 let onContactClick = null;
 let onContactsUpdate = null;
+let clickedContactId = null;
 
 export function initCanvasView(elements, onContactClickCallback, onContactsUpdateCallback) {
     find_canvas = elements.find_canvas;
@@ -87,6 +88,9 @@ export function initCanvasView(elements, onContactClickCallback, onContactsUpdat
             const distance = Math.sqrt(dx * dx + dy * dy);
 
             if (distance <= point_size) {
+                // Track clicked contact for darkening effect
+                clickedContactId = contact.id;
+                
                 const isPending = getPendingContactIds().has(contact.id);
                 if (isPending) {
                     // Show warning if clicking on pending contact
@@ -116,6 +120,9 @@ export function initCanvasView(elements, onContactClickCallback, onContactsUpdat
 }
 
 export async function search_new_return_map() {
+    // Reset clicked contact when performing a new search
+    clickedContactId = null;
+    
     const search_weights = appState.getSearchWeights();
     const contacts = await searchNewContacts(search_weights);
     console.log('[search_new_return_map] Received contacts:', contacts.length, contacts.map(c => ({ id: c.id, name: c.name, distance: c.distance })));
@@ -260,6 +267,9 @@ function draw_map(contact_particles) {
         find_canvas_ctx.save();
         find_canvas_ctx.globalAlpha = opacity;
 
+        // Check if this is the clicked contact
+        const is_clicked = contact !== null && contact.id === clickedContactId;
+
         if (contact !== null && pfps.has(contact.id) && pfps_status.get(contact.id) === `ready`) {
             find_canvas_ctx.save();
             find_canvas_ctx.beginPath();
@@ -267,6 +277,17 @@ function draw_map(contact_particles) {
             find_canvas_ctx.clip();
             find_canvas_ctx.drawImage(pfps.get(contact.id), viewx - point_size, viewy - point_size, point_size * 2, point_size * 2);
             find_canvas_ctx.restore();
+            
+            // Darken the profile picture if this is the clicked contact
+            if (is_clicked) {
+                find_canvas_ctx.save();
+                find_canvas_ctx.globalAlpha = 0.5; // 50% dark overlay
+                find_canvas_ctx.fillStyle = 'rgba(0, 0, 0, 1)';
+                find_canvas_ctx.beginPath();
+                find_canvas_ctx.arc(viewx, viewy, point_size, 0, Math.PI * 2);
+                find_canvas_ctx.fill();
+                find_canvas_ctx.restore();
+            }
         } else {
             if (float) {
                 const grad = find_canvas_ctx.createLinearGradient(viewx - point_size, viewy - point_size, viewx + point_size, viewy + point_size);
@@ -289,6 +310,17 @@ function draw_map(contact_particles) {
                 find_canvas_ctx.font = `${Math.trunc(point_size * 1.2)}px sans-serif`;
                 const box = find_canvas_ctx.measureText(contact.name[0]);
                 find_canvas_ctx.fillText(contact.name[0], viewx, viewy + (box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 2);
+            }
+            
+            // Darken the circle if this is the clicked contact
+            if (is_clicked) {
+                find_canvas_ctx.save();
+                find_canvas_ctx.globalAlpha = 0.5; // 50% dark overlay
+                find_canvas_ctx.fillStyle = 'rgba(0, 0, 0, 1)';
+                find_canvas_ctx.beginPath();
+                find_canvas_ctx.arc(viewx, viewy, point_size, 0, Math.PI * 2);
+                find_canvas_ctx.fill();
+                find_canvas_ctx.restore();
             }
         }
         find_canvas_ctx.restore(); // Restore opacity
@@ -385,6 +417,7 @@ function logic_tick() {
         const isPending = getPendingContactIds().has(hovered_contact.id);
         tooltip_username.textContent = hovered_contact.name;
         tooltip_description.textContent = hovered_contact.description || 'No description';
+        
         if (isPending && tooltip_pending) {
             // Show pending indicator
             tooltip_pending.textContent = '⏳ Friend request pending';

@@ -1,4 +1,4 @@
-import { Contact, get_contacts, search_new, pfps, pfps_status, add_to_pending, get_pending_contact_ids, get_messages, send_message, self_id, init_self_id } from './sim.js';
+import { Contact, get_contacts, search_new, pfps, pfps_status, add_to_pending, get_pending_contact_ids, get_messages, send_message, self_id, init_self_id, BOT_CONTACT_ID, clearBotHistory } from './sim.js';
 
 const /** @type {HTMLDivElement} */ left_panel = document.querySelector('.left_panel');
 const /** @type {HTMLDivElement} */ contact_list = document.querySelector('#contact-list');
@@ -10,7 +10,7 @@ const /** @type {HTMLDivElement} */ tooltip = document.querySelector('#tooltip')
 const /** @type {HTMLDivElement} */ tooltip_username = document.querySelector('#tooltip-username');
 const /** @type {HTMLDivElement} */ tooltip_description = document.querySelector('#tooltip-description');
 const /** @type {HTMLButtonElement} */ view_toggle_btn = document.querySelector('#view-toggle-btn');
-const /** @type {HTMLButtonElement} */ right_panel_toggle_btn = document.querySelector('#right-panel-toggle-btn');
+const /** @type {HTMLButtonElement} */ settings_toggle_btn = document.querySelector('#settings-toggle-btn');
 const /** @type {HTMLButtonElement} */ friends_tab_btn = document.querySelector('#friends-tab');
 const /** @type {HTMLButtonElement} */ pending_tab_btn = document.querySelector('#pending-tab');
 const /** @type {HTMLSpanElement} */ detail_name = document.querySelector('#detail-name');
@@ -19,16 +19,47 @@ const /** @type {HTMLSpanElement} */ detail_description = document.querySelector
 const /** @type {HTMLTextAreaElement} */ textarea = document.querySelector('.mid_panel_new_chat_enter');
 const /** @type {HTMLDivElement} */ send_btn = document.querySelector('.mid_panel_new_chat_send');
 const /** @type {HTMLDivElement} */ mid_panel_new_chat = document.querySelector('.mid_panel_new_chat');
+const /** @type {HTMLInputElement} */ contacts_search = document.querySelector('#contacts-search');
+const /** @type {HTMLDivElement} */ error_overlay = document.querySelector('#error-overlay');
+const /** @type {HTMLHeadingElement} */ error_title = document.querySelector('#error-title');
+const /** @type {HTMLParagraphElement} */ error_message = document.querySelector('#error-message');
+const /** @type {HTMLButtonElement} */ error_retry = document.querySelector('#error-retry');
+const /** @type {HTMLButtonElement} */ error_login = document.querySelector('#error-login');
+const /** @type {HTMLDivElement} */ search_settings_panel = document.querySelector('#search-settings-panel');
+const /** @type {HTMLInputElement} */ main_weight_slider = document.querySelector('#main-weight');
+const /** @type {HTMLInputElement} */ personality_weight_slider = document.querySelector('#personality-weight');
+const /** @type {HTMLInputElement} */ hobbies_weight_slider = document.querySelector('#hobbies-weight');
+const /** @type {HTMLInputElement} */ profession_weight_slider = document.querySelector('#profession-weight');
+const /** @type {HTMLSpanElement} */ main_weight_value = document.querySelector('#main-weight-value');
+const /** @type {HTMLSpanElement} */ personality_weight_value = document.querySelector('#personality-weight-value');
+const /** @type {HTMLSpanElement} */ hobbies_weight_value = document.querySelector('#hobbies-weight-value');
+const /** @type {HTMLSpanElement} */ profession_weight_value = document.querySelector('#profession-weight-value');
+const /** @type {HTMLButtonElement} */ apply_weights_btn = document.querySelector('#apply-weights-btn');
+const /** @type {HTMLButtonElement} */ reset_weights_btn = document.querySelector('#reset-weights-btn');
+const /** @type {HTMLButtonElement} */ logout_btn = document.querySelector('#logout-btn');
+const /** @type {HTMLButtonElement} */ clear_bot_history_btn = document.querySelector('#clear-bot-history-btn');
 
 async function UIsend_meesage() {
     if (selected_userId !== null && textarea.value !== ``) {
         textarea.contentEditable = false;
-        if (await send_message(selected_userId, textarea.value)) {
-            textarea.value = ``;
+        try {
+            if (await send_message(selected_userId, textarea.value)) {
+                textarea.value = ``;
+            }
+            await update_mid_panel();
+            scroll_to_bottom();
+        } catch (err) {
+            console.error('Failed to send message:', err);
+            if (err.message && err.message.includes('401')) {
+                handle_auth_error();
+            } else {
+                show_error('Send Failed', 'Unable to send message. Please check your connection and try again.');
+                error_retry.style.display = 'inline-block';
+                error_login.textContent = 'Dismiss';
+            }
+        } finally {
+            textarea.contentEditable = true;
         }
-        textarea.contentEditable = true;
-        await update_mid_panel();
-        scroll_to_bottom();
     }
 }
 
@@ -56,7 +87,15 @@ addEventListener(`mousemove`, (e) => {
 
 let is_find_view = true;
 let is_right_panel_visible = true;
+let is_settings_panel_visible = true;
 let active_contacts_view = 'friends';
+let search_query = '';
+let search_weights = {
+    main_weight: 1.0,
+    personality_weight: 0.5,
+    hobbies_weight: 0.5,
+    profession_weight: 0.5
+};
 /** @type {{friends: Contact[], pending: Contact[]}} */
 let contacts_by_status = {
     friends: [],
@@ -65,10 +104,6 @@ let contacts_by_status = {
 /** @type {Map<number, Contact>} */
 let contacts_by_id = new Map();
 view_toggle_btn.textContent = `×`;
-
-function update_right_panel_toggle_label() {
-    right_panel_toggle_btn.textContent = is_right_panel_visible ? `>` : `<`;
-}
 
 function apply_right_panel_visibility() {
     if (is_right_panel_visible) {
@@ -82,25 +117,37 @@ function apply_right_panel_visibility() {
 
 function set_right_panel_visibility(next_state) {
     is_right_panel_visible = next_state;
-    update_right_panel_toggle_label();
     apply_right_panel_visibility();
+}
+
+function toggle_settings_panel() {
+    is_settings_panel_visible = !is_settings_panel_visible;
+    if (is_settings_panel_visible) {
+        search_settings_panel.classList.remove('collapsed');
+    } else {
+        search_settings_panel.classList.add('collapsed');
+    }
 }
 
 function update_view_mode() {
     if (is_find_view) {
-        // left_panel.classList.add('hidden');
-        // right_panel.classList.add('hide');
         find_canvas.classList.remove('hidden');
-        // view_toggle_btn.textContent = 'Chat';
+        settings_toggle_btn.classList.remove('hidden');
+        // Show settings panel by default when entering find view
+        if (is_settings_panel_visible) {
+            search_settings_panel.classList.remove('collapsed');
+        } else {
+            search_settings_panel.classList.add('collapsed');
+        }
         view_toggle_btn.textContent = `×`;
         tooltip.hidden = false;
     } else {
-        // left_panel.classList.remove('hidden');
         find_canvas.classList.add('hidden');
+        settings_toggle_btn.classList.add('hidden');
+        search_settings_panel.classList.add('collapsed');
         tooltip.hidden = true;
         view_toggle_btn.textContent = `+`;
         apply_right_panel_visibility();
-        // view_toggle_btn.textContent = 'Find New';
     }
 }
 
@@ -109,12 +156,11 @@ view_toggle_btn.addEventListener('click', () => {
     update_view_mode();
 });
 
-right_panel_toggle_btn.addEventListener('click', () => {
-    set_right_panel_visibility(!is_right_panel_visible);
+settings_toggle_btn.addEventListener('click', () => {
+    toggle_settings_panel();
 });
 
 update_view_mode();
-update_right_panel_toggle_label();
 
 function has_value(value) {
     return !(value === undefined || value === null || value === '');
@@ -149,6 +195,20 @@ function display_contact_details(contact) {
     if (contact.id != selected_userId)
         update_mid_panel(true);
     selected_userId = contact.id;
+    
+    // Show clear history button only for bot contact
+    if (clear_bot_history_btn) {
+        const isBot = contact.id === BOT_CONTACT_ID;
+        clear_bot_history_btn.style.display = isBot ? 'block' : 'none';
+        // Add/remove class to adjust textarea width
+        if (mid_panel_new_chat) {
+            if (isBot) {
+                mid_panel_new_chat.classList.add('has-clear-btn');
+            } else {
+                mid_panel_new_chat.classList.remove('has-clear-btn');
+            }
+        }
+    }
 }
 
 function render_contact_list() {
@@ -159,14 +219,27 @@ function render_contact_list() {
     const activeList = contacts_by_status[active_contacts_view] || [];
     friends_tab_btn?.classList.toggle('active', active_contacts_view === 'friends');
     pending_tab_btn?.classList.toggle('active', active_contacts_view === 'pending');
-    if (activeList.length === 0) {
+    
+    // Filter contacts by search query
+    const filteredList = activeList.filter(contact => {
+        if (!search_query) return true;
+        const query = search_query.toLowerCase();
+        return contact.name.toLowerCase().includes(query) || 
+               (contact.description && contact.description.toLowerCase().includes(query));
+    });
+    
+    if (filteredList.length === 0) {
         const empty_state = document.createElement('div');
         empty_state.classList.add('contact-empty');
-        empty_state.textContent = active_contacts_view === 'pending' ? 'No pending requests' : 'No friends available';
+        if (search_query) {
+            empty_state.textContent = 'No contacts found';
+        } else {
+            empty_state.textContent = active_contacts_view === 'pending' ? 'No pending requests' : 'No friends available';
+        }
         contact_list.appendChild(empty_state);
         return;
     }
-    activeList.forEach(contact => {
+    filteredList.forEach(contact => {
         const contact_element = document.createElement('div');
         contact_element.classList.add('contact');
 
@@ -221,6 +294,9 @@ function update_left_panel() {
             contacts_by_id.set(contact.id, contact);
         }
         render_contact_list();
+    }).catch(error => {
+        console.error('Failed to fetch contacts:', error);
+        show_error('Connection Error', 'Unable to fetch contacts. Please check your connection and try again.');
     });
 }
 
@@ -256,15 +332,151 @@ function format_time_elapsed(timestamp) {
     return 'just now';
 }
 
+// Error handling functions
+function show_error(title, message) {
+    error_title.textContent = title;
+    error_message.textContent = message;
+    error_overlay.classList.add('show');
+}
+
+function hide_error() {
+    error_overlay.classList.remove('show');
+}
+
+function handle_auth_error() {
+    show_error('Authentication Required', 'Your session has expired or you are not logged in. Please log in again.');
+    error_retry.style.display = 'none';
+    error_login.textContent = 'Go to Login';
+}
+
+function handle_connection_error() {
+    show_error('Connection Error', 'Unable to connect to the server. Please check your connection and try again.');
+    error_retry.style.display = 'inline-block';
+    error_login.textContent = 'Cancel';
+}
+
+// Error overlay event handlers
+error_retry.addEventListener('click', () => {
+    hide_error();
+    window.location.reload();
+});
+
+error_login.addEventListener('click', () => {
+    hide_error();
+    window.location.href = '/login/';
+});
+
+// Logout functionality
+logout_btn?.addEventListener('click', async () => {
+    try {
+        const response = await fetch(`${SERVER_CONFIG.baseUrl}/logout`, {
+            method: 'POST',
+            credentials: 'include',
+            cache: 'no-store'
+        });
+        // Redirect to login page regardless of response status
+        // (even if logout fails, we should still redirect)
+        window.location.href = '/login/';
+    } catch (error) {
+        console.error('Logout error:', error);
+        // Still redirect to login page even if request fails
+        window.location.href = '/login/';
+    }
+});
+
+// Clear bot history functionality
+clear_bot_history_btn?.addEventListener('click', async () => {
+    if (selected_userId !== BOT_CONTACT_ID) {
+        return; // Only allow clearing when bot is selected
+    }
+    
+    // Disable button during operation
+    clear_bot_history_btn.disabled = true;
+    clear_bot_history_btn.textContent = 'Clearing...';
+    
+    try {
+        await clearBotHistory();
+        // Clear the chat display
+        await update_mid_panel(true);
+        // Refresh to show new conversation
+        await update_mid_panel();
+        scroll_to_bottom();
+    } catch (err) {
+        console.error('Failed to clear bot history:', err);
+        show_error('Clear Failed', 'Unable to clear chat history. Please try again.');
+    } finally {
+        clear_bot_history_btn.disabled = false;
+        clear_bot_history_btn.textContent = 'Clear History';
+    }
+});
+
+// Search functionality
+contacts_search.addEventListener('input', (e) => {
+    search_query = e.target.value;
+    render_contact_list();
+});
+
+// Weight sliders
+function update_weight_display() {
+    main_weight_value.textContent = main_weight_slider.value;
+    personality_weight_value.textContent = personality_weight_slider.value;
+    hobbies_weight_value.textContent = hobbies_weight_slider.value;
+    profession_weight_value.textContent = profession_weight_slider.value;
+}
+
+main_weight_slider.addEventListener('input', update_weight_display);
+personality_weight_slider.addEventListener('input', update_weight_display);
+hobbies_weight_slider.addEventListener('input', update_weight_display);
+profession_weight_slider.addEventListener('input', update_weight_display);
+
+// Apply weights and refresh search
+apply_weights_btn.addEventListener('click', async () => {
+    search_weights.main_weight = parseFloat(main_weight_slider.value);
+    search_weights.personality_weight = parseFloat(personality_weight_slider.value);
+    search_weights.hobbies_weight = parseFloat(hobbies_weight_slider.value);
+    search_weights.profession_weight = parseFloat(profession_weight_slider.value);
+    
+    // Disable button while loading
+    apply_weights_btn.disabled = true;
+    apply_weights_btn.textContent = 'Searching...';
+    
+    try {
+        // Refresh the search with new weights
+        const contacts = await search_new_return_map();
+        contacts.sort((a, b) => a.contact.distance - b.contact.distance);
+        window.currentContactParticles = contacts;
+    } catch (error) {
+        console.error('Failed to refresh search:', error);
+        show_error('Search Failed', 'Unable to search with new weights. Please try again.');
+    } finally {
+        apply_weights_btn.disabled = false;
+        apply_weights_btn.textContent = 'Apply & Search';
+    }
+});
+
+// Reset weights to defaults
+reset_weights_btn.addEventListener('click', () => {
+    main_weight_slider.value = '1.0';
+    personality_weight_slider.value = '0.5';
+    hobbies_weight_slider.value = '0.5';
+    profession_weight_slider.value = '0.5';
+    update_weight_display();
+});
+
 // Initialize contacts on load
 (async () => {
     try {
         await init_self_id();
+        update_left_panel();
+        render_contact_list();
     } catch (err) {
-        console.warn('Failed to initialize self_id from /me; defaulting to 0', err);
+        console.error('Initialization failed:', err);
+        if (err.message && err.message.includes('401')) {
+            handle_auth_error();
+        } else {
+            handle_connection_error();
+        }
     }
-    update_left_panel();
-    render_contact_list();
 })();
 
 friends_tab_btn?.addEventListener('click', () => set_active_contacts_view('friends'));
@@ -285,7 +497,7 @@ class ContactParticle {
 }
 
 async function search_new_return_map() {
-    const contacts = await search_new();
+    const contacts = await search_new(search_weights);
     console.log('[search_new_return_map] Received contacts:', contacts.length, contacts.map(c => ({ id: c.id, name: c.name, distance: c.distance })));
 
     if (contacts.length === 0) {
@@ -588,6 +800,7 @@ function draw_map(contact_particles) {
 
 search_new_return_map().then(contacts => {
     contacts.sort((a, b) => a.contact.distance - b.contact.distance);
+    window.currentContactParticles = contacts;
 
     // Initialize camera with reasonable values (scale should be negative for zoom out)
     preview_camera.scale = -0.3;
@@ -598,7 +811,7 @@ search_new_return_map().then(contacts => {
 
     function tick() {
         if (is_find_view) {
-            const circle_positions = draw_map(contacts);
+            const circle_positions = draw_map(window.currentContactParticles || contacts);
             preview_camera.tick((performance.now() - t) / 1000);
             t = performance.now();
         }
@@ -619,8 +832,10 @@ search_new_return_map().then(contacts => {
         const point_size = Math.max(15, 0.02 * scale * Math.exp(preview_camera.scale));
 
         hovered_contact = null;
+        
+        const currentContacts = window.currentContactParticles || contacts;
 
-        for (let contact_particle of contacts) {
+        for (let contact_particle of currentContacts) {
             const contact = contact_particle.contact;
             const dist = contact.distance;
             const new_rotate = dist === 0 ? 0 : rotate / dist;
@@ -679,7 +894,8 @@ search_new_return_map().then(contacts => {
         const rotate = performance.now() * 1e-3 * 0.02;
         const point_size = Math.max(15, 0.02 * scale * Math.exp(preview_camera.scale));
 
-        for (let contact_particle of contacts) {
+        const currentContacts = window.currentContactParticles || contacts;
+        for (let contact_particle of currentContacts) {
             const contact = contact_particle.contact;
             const dist = contact.distance;
             const new_rotate = dist === 0 ? 0 : rotate / dist;
@@ -728,7 +944,16 @@ async function update_mid_panel(clear_only = false) {
         return;
     let bottom = scroll_at_bottom();
     console.log(`get meesages`);
-    const data = await get_messages(selected_userId);
+    let data;
+    try {
+        data = await get_messages(selected_userId);
+    } catch (err) {
+        console.error('Failed to get messages:', err);
+        if (err.message && err.message.includes('401')) {
+            handle_auth_error();
+        }
+        return;
+    }
     for (let i = 0; i < data.length; ++i) {
         let /** @type {HTMLDivElement} */ node = null;
         const is_from_self = data[i].user_id === self_id;

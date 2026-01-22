@@ -56,19 +56,31 @@ function saveBotHistory(messages) {
 
 const botState = {
     /** @type {Array<{role: string, content: string}>} */
-    history: loadBotHistory(),
+    history: [],
     /** @type {boolean} true when waiting for user input (do not poll) */
     waitingForUser: false,
     /** @type {boolean} true once we have pulled initial server history */
     initialized: false,
+    /** @type {boolean} true if cookie history was found (don't send backend request) */
+    hasCookieHistory: false,
     /** @type {Promise<void> | null} */
     inflight: null,
     /** @type {number | null} polling interval ID */
     pollIntervalId: null,
 };
 
-botState.waitingForUser = botState.history.length > 0;
-botState.initialized = botState.history.length > 0;
+// Load cookie history if it exists - this will be used instead of fetching from backend
+const cookieHistory = loadBotHistory();
+if (cookieHistory.length > 0) {
+    botState.history = cookieHistory;
+    botState.hasCookieHistory = true;
+    botState.initialized = true; // Mark as initialized so we don't fetch from backend
+    botState.waitingForUser = true; // Assume we're waiting for user input if history exists
+} else {
+    botState.hasCookieHistory = false;
+    botState.waitingForUser = false;
+    botState.initialized = false;
+}
 
 export class Message {
     /**
@@ -306,24 +318,32 @@ function getHttpBaseUrl() {
 export async function initSelfId() {
     if (DEBUGGING) return selfId;
 
-    const response = await fetch(`${getHttpBaseUrl()}/me`, {
-        method: 'GET',
-        credentials: 'include',
-        cache: 'no-store',
-    });
-    if (!response.ok) {
-        if (response.status === 401) {
-            throw new Error('401: Not authenticated');
+    try {
+        const response = await fetch(`${getHttpBaseUrl()}/me`, {
+            method: 'GET',
+            credentials: 'include',
+            cache: 'no-store',
+        });
+        if (!response.ok) {
+            if (response.status === 401) {
+                throw new Error('401: Not authenticated');
+            }
+            throw new Error(`GET /me failed: ${response.status}`);
         }
-        throw new Error(`GET /me failed: ${response.status}`);
+        const data = await response.json();
+        const next = data?.user?.id;
+        if (typeof next !== 'number') {
+            throw new Error(`GET /me returned invalid payload; expected { user: { id: number } }`);
+        }
+        selfId = next;
+        return selfId;
+    } catch (error) {
+        if (error.message && error.message.includes('401')) {
+            throw error;
+        }
+        // Network error or fetch failed
+        throw new Error('Failed to connect to server. Please check your connection.');
     }
-    const data = await response.json();
-    const next = data?.user?.id;
-    if (typeof next !== 'number') {
-        throw new Error(`GET /me returned invalid payload; expected { user: { id: number } }`);
-    }
-    selfId = next;
-    return selfId;
 }
 
 function ensureWebSocket() {
@@ -333,14 +353,14 @@ function ensureWebSocket() {
             wsClient = new WebSocket(getWsUrl());
         } catch (err) {
             wsReadyPromise = null;
-            return reject(err);
+            return reject(new Error('Failed to create WebSocket connection. Please check your connection.'));
         }
 
         wsClient.onopen = () => resolve(wsClient);
         wsClient.onerror = (event) => {
             console.error('WebSocket error', event);
             wsReadyPromise = null;
-            reject(new Error('WebSocket connection failed'));
+            reject(new Error('Failed to connect to server via WebSocket. Please check your connection.'));
         };
         wsClient.onclose = () => {
             wsReadyPromise = null;
@@ -430,17 +450,18 @@ async function fetchApi(path) {
         });
         if (!response.ok) {
             if (response.status === 401) {
-                // Session expired, redirect to login
-                window.location.href = '/login/';
-                throw new Error('Session expired');
+                throw new Error('401: Session expired');
             }
             throw new Error(`Request failed: ${response.status}`);
         }
         return response.json();
     } catch (error) {
-        if (error.message === 'Session expired') throw error;
+        if (error.message && (error.message.includes('401') || error.message === 'Session expired')) {
+            throw error;
+        }
         console.error('Request error:', error);
-        throw error;
+        // Network error or fetch failed
+        throw new Error('Failed to connect to server. Please check your connection.');
     }
 }
 
@@ -607,9 +628,18 @@ function stopBotPolling() {
 }
 
 async function sendToBot(content) {
+    // If we have cookie history, we're continuing the conversation
+    // Mark that we're no longer just using cookie history - we're actively chatting
+    if (botState.hasCookieHistory) {
+        botState.hasCookieHistory = false; // Clear flag since we're now actively chatting
+        botState.initialized = true; // Ensure we're marked as initialized
+    }
+    
     if (!botState.initialized) {
         await ensureBotInitialHistory();
     }
+    
+    // Add user message to history
     botState.history.push({ role: 'user', content });
     saveBotHistory(botState.history);
 
@@ -634,6 +664,30 @@ async function sendToBot(content) {
     }
 
     return assistantMessage;
+}
+
+/**
+ * Clear bot chat history and start a new conversation
+ * This clears the cookie, resets state, and sends a request to backend
+ */
+export async function clearBotHistory() {
+    // Clear cookie
+    setCookie(BOT_COOKIE_KEY, '', -1); // Expire immediately
+    
+    // Reset state
+    botState.history = [];
+    botState.hasCookieHistory = false;
+    botState.initialized = false;
+    botState.waitingForUser = false;
+    stopBotPolling();
+    
+    // Start a new conversation with backend
+    try {
+        await ensureBotInitialHistory();
+    } catch (err) {
+        console.warn('Failed to start new bot conversation', err);
+        throw err;
+    }
 }
 
 export class Contact {
@@ -725,12 +779,34 @@ export async function getContacts() {
     };
 }
 
-export async function searchNewContacts() {
+/**
+ * @param {{
+ *   main_weight?: number,
+ *   personality_weight?: number,
+ *   hobbies_weight?: number,
+ *   profession_weight?: number,
+ *   limit?: number
+ * }} params
+ */
+export async function searchNewContacts(params = {}) {
     if (DEBUGGING2) {
         const data = simulatedEnvironment.searchContacts();
         return data.map(contact => new Contact(contact));
     } else {
-        const result = await fetchApi('friends/similar');
+        // Build query string with parameters
+        const queryParams = new URLSearchParams();
+        // Use provided weights or defaults
+        queryParams.set('main_weight', String(params.main_weight ?? 1.0));
+        queryParams.set('personality_weight', String(params.personality_weight ?? 0.5));
+        queryParams.set('hobbies_weight', String(params.hobbies_weight ?? 0.5));
+        queryParams.set('profession_weight', String(params.profession_weight ?? 0.5));
+        if (params.limit !== undefined) {
+            queryParams.set('limit', String(params.limit));
+        }
+        
+        const queryString = queryParams.toString();
+        const url = `friends/similar?${queryString}`;
+        const result = await fetchApi(url);
         console.log('[searchNewContacts] Raw response from /friends/similar:', result);
         const data = Array.isArray(result?.results) ? result.results : [];
         console.log('[searchNewContacts] Parsed results array:', data);
@@ -770,6 +846,14 @@ export async function addToPending(contactId) {
 */
 export async function getMessages(contactId) {
     if (contactId === BOT_CONTACT_ID) {
+        // If cookie history exists, don't send backend request - just return the cookie history
+        if (botState.hasCookieHistory) {
+            console.info('[bot] getMessages - cookie history exists, not sending backend request', {
+                historyLen: botState.history.length
+            });
+            return openAiHistoryToMessages(botState.history);
+        }
+        // No cookie history - fetch from backend
         if (!botState.initialized) {
             await ensureBotInitialHistory();
         }
@@ -795,7 +879,11 @@ export async function getMessages(contactId) {
         // which makes newly sent messages invisible until a full page refresh.
         //
         // We still establish WS (if your backend uses it for other realtime events), but history is HTTP.
-        await ensureWebSocket();
+        try {
+            await ensureWebSocket();
+        } catch (err) {
+            console.warn('WebSocket connection failed, continuing with HTTP only', err);
+        }
 
         try {
             const url = new URL(`${SERVER_CONFIG.baseUrl}/chat/history`);
@@ -809,6 +897,9 @@ export async function getMessages(contactId) {
                 cache: 'no-store',
             });
             if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error('401: Session expired');
+                }
                 throw new Error(`Request failed: ${response.status}`);
             }
             const result = await response.json();
@@ -834,9 +925,14 @@ export async function getMessages(contactId) {
             wsLoadedContactIds.add(contactId);
             return [...arr];
         } catch (err) {
+            if (err.message && err.message.includes('401')) {
+                throw err;
+            }
             // If HTTP fails, fall back to whatever we have in memory (if any).
             console.warn('HTTP get_messages request failed; falling back to cached messages', err);
-            if (!wsMessagesByContact.has(contactId)) wsMessagesByContact.set(contactId, []);
+            if (!wsMessagesByContact.has(contactId)) {
+                throw new Error('Failed to connect to server. Please check your connection.');
+            }
             return [...wsMessagesByContact.get(contactId)];
         }
     }
@@ -856,23 +952,30 @@ export async function sendMessage(contactId, data) {
     if (DEBUGGING) {
         return simulatedEnvironment.send_message(contactId, data);
     } else {
-        const response = await fetch(`${SERVER_CONFIG.baseUrl}/chat/send_text`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ receiver_id: contactId, content: data }),
-            credentials: 'include'
-        });
-        if (!response.ok) {
-            if (response.status === 401) {
-                window.location.href = '/login/';
-                throw new Error('Session expired');
+        try {
+            const response = await fetch(`${SERVER_CONFIG.baseUrl}/chat/send_text`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ receiver_id: contactId, content: data }),
+                credentials: 'include'
+            });
+            if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error('401: Session expired');
+                }
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `Request failed: ${response.status}`);
             }
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.error || `Request failed: ${response.status}`);
+            return response.json();
+        } catch (error) {
+            if (error.message && error.message.includes('401')) {
+                throw error;
+            }
+            console.error('Send message error:', error);
+            throw new Error('Failed to send message. Please check your connection.');
         }
-        return response.json();
     }
 }
 

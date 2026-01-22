@@ -9,7 +9,6 @@ use tower_sessions_core::{
     session::{Id, Record},
     session_store::{self, ExpiredDeletion},
 };
-use tracing::info;
 
 const DEFAULT_CLEANUP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3600);
 const CLEANUP_SQL: &str = "DELETE FROM sessions WHERE expiry_date <= (now() at time zone 'utc')";

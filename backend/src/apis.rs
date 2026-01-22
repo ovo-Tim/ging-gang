@@ -439,6 +439,22 @@ pub async fn get_chat_image(
     }
 }
 
+pub async fn get_default_pfp() -> impl IntoResponse {
+    match tokio::fs::read("resource/default_pfp.jpeg").await {
+        Ok(data) => axum::response::Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "image/jpeg")
+            .header(header::CACHE_CONTROL, "public, max-age=3600")
+            .body(axum::body::Body::from(data))
+            .unwrap()
+            .into_response(),
+        Err(e) => {
+            warn!("Failed to read default pfp: {}", e);
+            (StatusCode::INTERNAL_SERVER_ERROR, "Failed to load default profile picture").into_response()
+        }
+    }
+}
+
 pub async fn get_chat_history(
     State(state): State<Arc<crate::state::State>>,
     auth_session: AuthSession<Backend>,

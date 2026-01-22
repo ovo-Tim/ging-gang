@@ -268,18 +268,11 @@ impl DBTraits for Db {
         Ok(())
     }
 
-    async fn set_user_main_vector(
-        &self,
-        user_id: i32,
-        main_vector: &[f32],
-    ) -> Result<(), Error> {
+    async fn set_user_main_vector(&self, user_id: i32, main_vector: &[f32]) -> Result<(), Error> {
         let main_vector_vec = PgVector::from(main_vector.to_vec());
 
         self.client
-            .execute(
-                DB_SET_USER_MAIN_VECTOR_SQL,
-                &[&user_id, &main_vector_vec],
-            )
+            .execute(DB_SET_USER_MAIN_VECTOR_SQL, &[&user_id, &main_vector_vec])
             .await?;
 
         Ok(())
@@ -348,7 +341,7 @@ impl DBTraits for Db {
             )
             .await?;
 
-        let results = rows
+        let mut results: Vec<(User, f64)> = rows
             .iter()
             .map(|row| {
                 let user = User {
@@ -360,6 +353,27 @@ impl DBTraits for Db {
                 (user, distance)
             })
             .collect();
+
+        // Normalize distances to 0-1 range
+        if !results.is_empty() {
+            let min_dist = results
+                .iter()
+                .map(|(_, d)| *d)
+                .fold(f64::INFINITY, f64::min);
+            let max_dist = results.iter().map(|(_, d)| *d).fold(0.0, f64::max);
+
+            if max_dist > min_dist {
+                // Normalize: (distance - min) / (max - min)
+                for (_, distance) in &mut results {
+                    *distance = (*distance - min_dist) / (max_dist - min_dist);
+                }
+            } else {
+                // All distances are the same, set to 0.0 (or 1.0, but 0.0 means most similar)
+                for (_, distance) in &mut results {
+                    *distance = 0.0;
+                }
+            }
+        }
 
         Ok(results)
     }

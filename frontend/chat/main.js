@@ -172,14 +172,17 @@ function render_contact_list() {
 
         const pfp = document.createElement('div');
         pfp.classList.add('contact-pfp');
-        if (contact.pfp_url !== null) {
-            const img = document.createElement('img');
-            img.src = contact.pfp_url;
-            img.alt = contact.name;
-            pfp.appendChild(img);
-        } else {
+        // Always use pfp_url (which defaults to /pfp/default if null)
+        const pfpUrl = contact.pfp_url || `${SERVER_CONFIG.baseUrl}/pfp/default`;
+        const img = document.createElement('img');
+        img.src = pfpUrl;
+        img.alt = contact.name;
+        img.onerror = () => {
+            // Fallback to initial if image fails to load
+            pfp.innerHTML = '';
             pfp.textContent = contact.name.charAt(0).toUpperCase();
-        }
+        };
+        pfp.appendChild(img);
 
         const username = document.createElement('div');
         username.classList.add('contact-username');
@@ -283,16 +286,64 @@ class ContactParticle {
 
 async function search_new_return_map() {
     const contacts = await search_new();
-    let max_disk = Math.max(...contacts.map(contact => contact.distance));
-    console.log(max_disk);
-    contacts.map(contact => {
-        contact.distance = contact.distance / max_disk;
-    });
+    console.log('[search_new_return_map] Received contacts:', contacts.length, contacts.map(c => ({ id: c.id, name: c.name, distance: c.distance })));
+
+    if (contacts.length === 0) {
+        console.warn('[search_new_return_map] No contacts received, returning empty array');
+        return [];
+    }
+
+    const distances = contacts.map(contact => contact.distance).filter(d => isFinite(d) && d >= 0);
+    // Scale factor to spread out contacts visually (larger = more spread)
+    // Keep these small because coordinates get multiplied by canvas scale (~1000-2000)
+    const DISTANCE_SCALE = 0.5;
+    const MIN_DISTANCE = 0.15; // Minimum distance for contacts (even if distance is 0)
+    const MAX_DISTANCE = 0.8; // Maximum distance cap to keep contacts visible
+    
+    if (distances.length === 0) {
+        console.warn('[search_new_return_map] No valid distances found, using default distance');
+        contacts.forEach(contact => {
+            contact.distance = MIN_DISTANCE * DISTANCE_SCALE;
+        });
+    } else {
+        let max_disk = Math.max(...distances);
+        console.log('[search_new_return_map] Max distance:', max_disk);
+        if (!isFinite(max_disk) || max_disk <= 0) {
+            console.warn('[search_new_return_map] Invalid max_disk, using default:', max_disk);
+            max_disk = 1;
+        }
+        contacts.forEach(contact => {
+            if (isFinite(contact.distance) && contact.distance >= 0) {
+                // Normalize to 0-1 range
+                let normalized = contact.distance / max_disk;
+                // Use square root to spread out small differences more
+                // This makes 0.01 vs 0.0 more visually distinct
+                let spreadDist = Math.sqrt(normalized);
+                // Scale and add minimum distance to avoid clustering at center
+                let finalDist = MIN_DISTANCE + (spreadDist * (MAX_DISTANCE - MIN_DISTANCE));
+                // Cap at MAX_DISTANCE to ensure contacts stay visible
+                contact.distance = Math.min(finalDist, MAX_DISTANCE);
+            } else {
+                console.warn('[search_new_return_map] Invalid distance for contact:', contact.id, contact.distance);
+                contact.distance = MIN_DISTANCE;
+            }
+        });
+    }
+
     // let mul = (Date.now() + 142857) * 2.85714 % (Math.PI * 2);
     let times = 1 + Date.now() % 100;
     let mul = (Math.sqrt(5) - 1) / 2;
     mul = (mul * times) % (Math.PI * 2);
-    return contacts.map(contact => new ContactParticle(contact, contact.get_random_generated_position(mul)));
+    const particles = contacts.map(contact => {
+        const position = contact.get_random_generated_position(mul);
+        if (!isFinite(position[0]) || !isFinite(position[1])) {
+            console.error('[search_new_return_map] Invalid position generated for contact:', contact.id, position);
+            return new ContactParticle(contact, [0, 0]);
+        }
+        return new ContactParticle(contact, position);
+    });
+    console.log('[search_new_return_map] Created particles:', particles.length);
+    return particles;
 }
 
 
@@ -320,6 +371,14 @@ const preview_camera = (() => {
          */
         scroll(diff) {
             this.target += diff * SCROLL_SPEED;
+            if (!isFinite(this.target)) {
+                console.error('camera.target became non-finite after scroll:', {
+                    diff,
+                    'old target': this.target - diff * SCROLL_SPEED,
+                    'new target': this.target,
+                    SCROLL_SPEED
+                });
+            }
         }
         /**
          * @param {number} dx
@@ -333,14 +392,37 @@ const preview_camera = (() => {
          * @param {number} dt
          */
         tick(dt) {
+            const old_scale = this.scale;
             this.scale += (1 - Math.exp(-SCALE_ADJUST_SPEED * dt)) * (this.target - this.scale);
+            if (!isFinite(this.scale)) {
+                console.error('camera.scale became non-finite after tick:', {
+                    dt,
+                    'old scale': old_scale,
+                    'new scale': this.scale,
+                    'target': this.target,
+                    'SCALE_ADJUST_SPEED': SCALE_ADJUST_SPEED,
+                    'Math.exp(-SCALE_ADJUST_SPEED * dt)': Math.exp(-SCALE_ADJUST_SPEED * dt)
+                });
+            }
         }
         /**
          * @param {number} x
          * @param {number} y
          */
         trans(x, y) {
-            return [(x - this.pos[0]) * Math.exp(this.scale), (y - this.pos[1]) * Math.exp(this.scale)];
+            const exp_scale = Math.exp(this.scale);
+            const result = [(x - this.pos[0]) * exp_scale, (y - this.pos[1]) * exp_scale];
+            if (!isFinite(result[0]) || !isFinite(result[1])) {
+                console.error('trans() returned non-finite values:', {
+                    x, y,
+                    'this.pos': this.pos,
+                    'this.scale': this.scale,
+                    'this.target': this.target,
+                    'Math.exp(this.scale)': exp_scale,
+                    result
+                });
+            }
+            return result;
         }
     }
     let cam = new Preview(0, 0, [0, 0]);
@@ -362,7 +444,21 @@ function draw_map(contact_particles) {
     const scale = Math.max(find_canvas.width, find_canvas.height / 9 * 16);
     const rotate = performance.now() * 1e-3 * 0.02;
 
-    let point_size = Math.max(15, 0.02 * scale * Math.exp(preview_camera.scale));
+    const exp_scale = Math.exp(preview_camera.scale);
+    const point_size_raw = 0.02 * scale * exp_scale;
+    let point_size = Math.max(15, point_size_raw);
+
+    // Log if point_size becomes non-finite
+    if (!isFinite(point_size)) {
+        console.error('point_size is non-finite:', {
+            'preview_camera.scale': preview_camera.scale,
+            'preview_camera.target': preview_camera.target,
+            'Math.exp(preview_camera.scale)': exp_scale,
+            scale,
+            'point_size_raw': point_size_raw,
+            point_size
+        });
+    }
 
 
     const circle_positions = [];
@@ -396,6 +492,21 @@ function draw_map(contact_particles) {
         [pointx, pointy] = preview_camera.trans(pointx, pointy);
         let viewx = pointx * scale + center[0];
         let viewy = pointy * scale + center[1];
+
+        // Log values when creating gradient to find root cause
+        if (float && (!isFinite(viewx) || !isFinite(viewy) || !isFinite(point_size))) {
+            console.error('Non-finite values detected in draw_point:', {
+                rawx, rawy, dist,
+                pointx, pointy,
+                'preview_camera.scale': preview_camera.scale,
+                'preview_camera.target': preview_camera.target,
+                'preview_camera.pos': preview_camera.pos,
+                'Math.exp(preview_camera.scale)': Math.exp(preview_camera.scale),
+                scale, center,
+                viewx, viewy, point_size,
+                'point_size calculation': `0.02 * ${scale} * ${Math.exp(preview_camera.scale)} = ${0.02 * scale * Math.exp(preview_camera.scale)}`
+            });
+        }
 
         // Apply dimming for pending contacts
         const opacity = is_pending ? 0.2 : 1.0;
@@ -478,7 +589,8 @@ function draw_map(contact_particles) {
 search_new_return_map().then(contacts => {
     contacts.sort((a, b) => a.contact.distance - b.contact.distance);
 
-    preview_camera.scale = 30;
+    // Initialize camera with reasonable values (scale should be negative for zoom out)
+    preview_camera.scale = -0.3;
     preview_camera.target = -0.3;
 
     let t = performance.now();
@@ -667,14 +779,17 @@ async function update_mid_panel(clear_only = false) {
         const pfpElement = node.querySelector('.message-pfp');
         if (pfpElement) {
             pfpElement.innerHTML = '';
-            if (contact.pfp_url) {
-                const img = document.createElement('img');
-                img.src = contact.pfp_url;
-                img.alt = contact.name;
-                pfpElement.appendChild(img);
-            } else {
+            // Always use pfp_url (which defaults to /pfp/default if null)
+            const pfpUrl = contact.pfp_url || `${SERVER_CONFIG.baseUrl}/pfp/default`;
+            const img = document.createElement('img');
+            img.src = pfpUrl;
+            img.alt = contact.name;
+            img.onerror = () => {
+                // Fallback to initial if image fails to load
+                pfpElement.innerHTML = '';
                 pfpElement.textContent = contact.name.charAt(0).toUpperCase();
-            }
+            };
+            pfpElement.appendChild(img);
         }
 
         // Update username

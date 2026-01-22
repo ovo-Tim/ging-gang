@@ -54,6 +54,7 @@ pub async fn init(backend: &Backend) -> Router {
         .route("/chat/history", get(apis::get_chat_history))
         .route("/chat/image/{msg_id}", get(apis::get_chat_image))
         .route("/chat/mark_read", post(apis::mark_chat_read))
+        .route("/pfp/default", get(apis::get_default_pfp))
         .route("/chat/unread_summary", get(apis::get_unread_summary))
         .route("/friends", get(apis::get_friend_list))
         .route("/friends/similar", get(apis::get_similar_friends))

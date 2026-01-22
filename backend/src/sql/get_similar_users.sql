@@ -7,6 +7,10 @@ WITH me AS (
     FROM user_main_vector m
     JOIN user_other_vector o ON o.user_id = m.user_id
     WHERE m.user_id = $1
+      AND m.main_vector IS NOT NULL
+      AND o.personality_vector IS NOT NULL
+      AND o.hobbies_vector IS NOT NULL
+      AND o.profession_interests_vector IS NOT NULL
 )
 SELECT
     ub.user_id,
@@ -26,6 +30,12 @@ WHERE ub.user_id <> $1
   AND uo.personality_vector IS NOT NULL
   AND uo.hobbies_vector IS NOT NULL
   AND uo.profession_interests_vector IS NOT NULL
+  AND (
+        ($2::real) * (um.main_vector <-> me.main_vector) +
+        ($3::real) * (uo.personality_vector <-> me.personality_vector) +
+        ($4::real) * (uo.hobbies_vector <-> me.hobbies_vector) +
+        ($5::real) * (uo.profession_interests_vector <-> me.profession_interests_vector)
+      ) IS NOT NULL
 ORDER BY distance ASC
 LIMIT $6;
 

@@ -259,9 +259,9 @@ async fn test_get_similar_friends_basic() {
     let email_user3 = format!("sim3_{}@chat.com", ts);
 
     // Sign up users
-    let u1 = signup(&app, &email_user1, "SimUser1").await;
-    let u2 = signup(&app, &email_user2, "SimUser2").await;
-    let u3 = signup(&app, &email_user3, "SimUser3").await;
+    let u1 = signup(&app, &email_user1, &format!("SimUser1_{}", ts)).await;
+    let u2 = signup(&app, &email_user2, &format!("SimUser2_{}", ts)).await;
+    let u3 = signup(&app, &email_user3, &format!("SimUser3_{}", ts)).await;
 
     // For this test we don't care about friend relations, only similarity search.
     // Assign simple 2D-like vectors (they are stored as 1024-dim in DB, but we only
@@ -329,7 +329,7 @@ async fn test_get_similar_friends_basic() {
     let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
     let body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
 
-    let results = body["results"]
+    let _results = body["results"]
         .as_array()
         .expect("results should be an array");
     // assert_eq!(results.len(), 2, "Should get 2 similar users");

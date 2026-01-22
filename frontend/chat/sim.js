@@ -649,9 +649,26 @@ export class Contact {
     constructor(options) {
         this.id = options.id;
         this.name = options.name || options.nickname;
-        this.distance = options.distance || Infinity;
+        // Use typeof check to allow 0.0 as a valid distance value
+        this.distance = (typeof options.distance === 'number') ? options.distance : Infinity;
         this.description = options.description || '';
-        this.pfp_url = options.pfp_url || null;
+        // Use default pfp if pfp_url is null or missing
+        if (options.pfp_url === null || options.pfp_url === undefined || options.pfp_url === '') {
+            // Get base URL from SERVER_CONFIG if available, otherwise construct it
+            let baseUrl = 'http://127.0.0.1:3000'; // default fallback
+            if (typeof SERVER_CONFIG !== 'undefined' && SERVER_CONFIG?.baseUrl) {
+                baseUrl = SERVER_CONFIG.baseUrl;
+            } else if (typeof getHttpBaseUrl === 'function') {
+                try {
+                    baseUrl = getHttpBaseUrl();
+                } catch (e) {
+                    // Use default fallback
+                }
+            }
+            this.pfp_url = `${baseUrl}/pfp/default`;
+        } else {
+            this.pfp_url = options.pfp_url;
+        }
         if (!profilePictures.has(this.id)) {
             let img = new Image();
             img.src = this.pfp_url;
@@ -714,8 +731,21 @@ export async function searchNewContacts() {
         return data.map(contact => new Contact(contact));
     } else {
         const result = await fetchApi('friends/similar');
+        console.log('[searchNewContacts] Raw response from /friends/similar:', result);
         const data = Array.isArray(result?.results) ? result.results : [];
-        return data.map(item => new Contact(item.user || item));
+        console.log('[searchNewContacts] Parsed results array:', data);
+        const contacts = data.map(item => {
+            const contactData = item.user || item;
+            // Include distance from item.distance if it exists, since item.user doesn't contain it
+            const contactWithDistance = {
+                ...contactData,
+                distance: typeof item.distance === 'number' ? item.distance : contactData.distance
+            };
+            console.log('[searchNewContacts] Processing item:', { item, contactData, distance: contactWithDistance.distance });
+            return new Contact(contactWithDistance);
+        });
+        console.log('[searchNewContacts] Final contacts:', contacts.map(c => ({ id: c.id, name: c.name, distance: c.distance })));
+        return contacts;
     }
 }
 
@@ -854,6 +884,9 @@ export function getPendingContactIds() {
 }
 
 export { DEBUGGING, profilePictures as pfps, profilePictureStatus as pfps_status, BOT_CONTACT_ID };
+
+// Export snake_case aliases for backward compatibility
+export { getContacts as get_contacts, searchNewContacts as search_new, addToPending as add_to_pending, getPendingContactIds as get_pending_contact_ids, getMessages as get_messages, sendMessage as send_message, selfId as self_id, initSelfId as init_self_id };
 
 if (DEBUGGING && DEBUGGING2) {
     setInterval(() => {

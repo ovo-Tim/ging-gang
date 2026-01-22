@@ -25,8 +25,8 @@ WITH checklist AS (
              'user_generated_description',
              'user_main_vector',
              'user_other_vector',
-             'user_avatar_data'
-             'private_chat_messages'
+             'user_avatar_data',
+             'private_chat_messages',
              'chat_message_images'
          )) = 9
 
@@ -72,8 +72,8 @@ WITH checklist AS (
     -- Check chat_message_images.image_data (Must be bytea and NOT NULL)
     SELECT 'Col: chat_message_images.image_data BYTEA NOT NULL', EXISTS(
         SELECT 1 FROM information_schema.columns
-        WHERE table_name = 'chat_message_images' 
-        AND column_name = 'image_data' 
+        WHERE table_name = 'chat_message_images'
+        AND column_name = 'image_data'
         AND is_nullable = 'NO'
         AND udt_name = 'bytea'
     )
@@ -81,8 +81,8 @@ WITH checklist AS (
     -- Check chat_message_images.mime_type
     SELECT 'Col: chat_message_images.mime_type NOT NULL', EXISTS(
         SELECT 1 FROM information_schema.columns
-        WHERE table_name = 'chat_message_images' 
-        AND column_name = 'mime_type' 
+        WHERE table_name = 'chat_message_images'
+        AND column_name = 'mime_type'
         AND is_nullable = 'NO'
     )
 
@@ -114,7 +114,7 @@ WITH checklist AS (
         AND constraint_name = 'chk_sender_receiver_diff'
         AND constraint_type = 'CHECK'
     )
-    
+
     UNION ALL
     ----------------------------------------------------------------
     -- 5. Check Indexes (Crucial for Chat Performance)

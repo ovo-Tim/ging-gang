@@ -2,6 +2,7 @@ pub mod apis;
 pub mod auth;
 pub mod conf;
 pub mod db;
+pub mod friend_request;
 pub mod embedding;
 pub mod get_user_description;
 pub mod llm;

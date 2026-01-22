@@ -1,15 +1,19 @@
 import { appState } from '../state/appState.js';
 import { SERVER_CONFIG } from '../api/config.js';
+import { acceptFriendRequest, denyFriendRequest } from '../api/contacts.js';
+import { show_error, handle_auth_error } from './errorHandler.js';
 
 let contact_list, friends_tab_btn, pending_tab_btn, contacts_search;
 let onContactSelect = null;
+let onContactsUpdate = null;
 
-export function initContactList(elements, onSelectCallback) {
+export function initContactList(elements, onSelectCallback, onContactsUpdateCallback = null) {
     contact_list = elements.contact_list;
     friends_tab_btn = elements.friends_tab_btn;
     pending_tab_btn = elements.pending_tab_btn;
     contacts_search = elements.contacts_search;
     onContactSelect = onSelectCallback;
+    onContactsUpdate = onContactsUpdateCallback;
     
     // Search functionality
     contacts_search.addEventListener('input', (e) => {
@@ -78,6 +82,65 @@ export function render_contact_list() {
 
         contact_element.appendChild(pfp);
         contact_element.appendChild(username);
+
+        // Add accept/deny buttons for pending contacts
+        if (active_contacts_view === 'pending') {
+            const actions = document.createElement('div');
+            actions.classList.add('contact-actions');
+            
+            const acceptBtn = document.createElement('button');
+            acceptBtn.classList.add('contact-action-btn', 'contact-accept-btn');
+            acceptBtn.textContent = 'Accept';
+            acceptBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                acceptBtn.disabled = true;
+                acceptBtn.textContent = '...';
+                try {
+                    await acceptFriendRequest(contact.id);
+                    if (onContactsUpdate) {
+                        onContactsUpdate();
+                    }
+                } catch (error) {
+                    console.error('Failed to accept friend request:', error);
+                    if (error.message && error.message.includes('401')) {
+                        handle_auth_error();
+                    } else {
+                        show_error('Accept Failed', error.message || 'Unable to accept friend request. Please try again.');
+                    }
+                    acceptBtn.disabled = false;
+                    acceptBtn.textContent = 'Accept';
+                }
+            });
+            
+            const denyBtn = document.createElement('button');
+            denyBtn.classList.add('contact-action-btn', 'contact-deny-btn');
+            denyBtn.textContent = 'Deny';
+            denyBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                denyBtn.disabled = true;
+                denyBtn.textContent = '...';
+                try {
+                    await denyFriendRequest(contact.id);
+                    if (onContactsUpdate) {
+                        onContactsUpdate();
+                    }
+                } catch (error) {
+                    console.error('Failed to deny friend request:', error);
+                    if (error.message && error.message.includes('401')) {
+                        handle_auth_error();
+                    } else {
+                        show_error('Deny Failed', error.message || 'Unable to deny friend request. Please try again.');
+                    }
+                    denyBtn.disabled = false;
+                    denyBtn.textContent = 'Deny';
+                }
+            });
+            
+            actions.appendChild(acceptBtn);
+            actions.appendChild(denyBtn);
+            contact_element.appendChild(actions);
+        }
+
         contact_element.addEventListener('click', () => {
             if (onContactSelect) {
                 onContactSelect(contact);

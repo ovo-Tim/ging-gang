@@ -48,7 +48,8 @@ initErrorHandler({
     error_title: document.querySelector('#error-title'),
     error_message: document.querySelector('#error-message'),
     error_retry: document.querySelector('#error-retry'),
-    error_login: document.querySelector('#error-login')
+    error_login: document.querySelector('#error-login'),
+    error_close: document.querySelector('#error-close')
 });
 
 // Initialize contact list
@@ -59,6 +60,9 @@ initContactList({
     contacts_search: document.querySelector('#contacts-search')
 }, (contact) => {
     display_contact_details(contact);
+}, () => {
+    // Callback to refresh contacts when friend requests are accepted/denied
+    update_left_panel();
 });
 
 // Initialize message panel
@@ -71,7 +75,8 @@ initCanvasView({
     find_canvas: find_canvas,
     tooltip: document.querySelector('#tooltip'),
     tooltip_username: document.querySelector('#tooltip-username'),
-    tooltip_description: document.querySelector('#tooltip-description')
+    tooltip_description: document.querySelector('#tooltip-description'),
+    tooltip_pending: document.querySelector('#tooltip-pending')
 }, null, () => {
     update_left_panel();
 });

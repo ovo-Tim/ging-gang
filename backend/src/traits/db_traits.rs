@@ -103,6 +103,29 @@ pub trait DBTraits: Sized {
         user_id: i32,
     ) -> impl Future<Output = Result<Vec<User>, Error>> + Send;
 
+    fn send_friend_request(
+        &self,
+        requester_id: i32,
+        target_id: i32,
+    ) -> impl Future<Output = Result<crate::friend_request::SendFriendRequestOutcome, Error>> + Send;
+
+    fn accept_friend_request(
+        &self,
+        accepter_id: i32,
+        other_id: i32,
+    ) -> impl Future<Output = Result<bool, Error>> + Send;
+
+    fn deny_friend_request(
+        &self,
+        denier_id: i32,
+        other_id: i32,
+    ) -> impl Future<Output = Result<bool, Error>> + Send;
+
+    fn get_pending_friends(
+        &self,
+        user_id: i32,
+    ) -> impl Future<Output = Result<Vec<User>, Error>> + Send;
+
     fn find_similar_users(
         &self,
         user_id: i32,

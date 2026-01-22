@@ -389,6 +389,56 @@
             white-space: nowrap;
         }
 
+        .contact-actions {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .contact-action-btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease;
+            white-space: nowrap;
+        }
+
+        .contact-action-btn:hover {
+            transform: translateY(-1px);
+            opacity: 0.9;
+        }
+
+        .contact-action-btn:active {
+            transform: translateY(0);
+        }
+
+        .contact-action-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .contact-accept-btn {
+            background: linear-gradient(135deg, #4caf50 0%, #45a049 100%);
+            color: #fff;
+        }
+
+        .contact-accept-btn:hover {
+            background: linear-gradient(135deg, #45a049 0%, #3d8b40 100%);
+        }
+
+        .contact-deny-btn {
+            background: linear-gradient(135deg, #f44336 0%, #d32f2f 100%);
+            color: #fff;
+        }
+
+        .contact-deny-btn:hover {
+            background: linear-gradient(135deg, #d32f2f 0%, #c62828 100%);
+        }
+
         .contacts-header {
             display: flex;
             flex-direction: column;
@@ -499,6 +549,15 @@
         .tooltip .tooltip-description {
             color: #ccc;
             font-size: 12px;
+        }
+
+        .tooltip .tooltip-pending {
+            color: #ffa500;
+            font-size: 12px;
+            font-weight: 600;
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px solid #444;
         }
 
         .view-toggle-btn {
@@ -701,6 +760,31 @@
             max-width: 400px;
             width: 100%;
             box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            position: relative;
+        }
+
+        .error-close {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            background: #333;
+            color: #fff;
+            font-size: 24px;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s ease;
+            z-index: 1;
+        }
+
+        .error-close:hover {
+            background: #444;
         }
 
         .error-icon {
@@ -1073,6 +1157,7 @@
     <div class="tooltip" id="tooltip">
         <div class="tooltip-username" id="tooltip-username"></div>
         <div class="tooltip-description" id="tooltip-description"></div>
+        <div class="tooltip-pending" id="tooltip-pending" style="display: none;"></div>
     </div>
     <div id="search-settings-panel" class="search-settings-panel collapsed">
         <h3 class="search-settings-title">Search Weights</h3>
@@ -1113,6 +1198,7 @@
     <button id="settings-toggle-btn" class="settings-toggle-btn hidden">⚙️</button>
     <div id="error-overlay" class="error-overlay">
         <div class="error-content">
+            <button class="error-close" id="error-close">×</button>
             <div class="error-icon">⚠️</div>
             <h2 class="error-title" id="error-title">Connection Error</h2>
             <p class="error-message" id="error-message">Unable to connect to the server. Please check your connection

@@ -104,6 +104,16 @@ CREATE EXTENSION IF NOT EXISTS vector;
 SQL
 ```
 
+Init test db:
+```bash
+ psql-18 -d postgres <<'SQL'
+CREATE USER ggg WITH PASSWORD 'pass';
+CREATE DATABASE test_db WITH OWNER = ggg;
+\c test_db
+CREATE EXTENSION IF NOT EXISTS vector;
+SQL
+```
+
 ### Build and run the backend
 
 From the `backend` directory:

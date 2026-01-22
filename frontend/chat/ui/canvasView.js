@@ -3,6 +3,7 @@ import { PreviewCamera } from '../utils/camera.js';
 import { searchNewContacts, getPendingContactIds, addToPending } from '../api/contacts.js';
 import { profilePictures as pfps, profilePictureStatus as pfps_status } from '../models/profilePictures.js';
 import { Contact } from '../models/Contact.js';
+import { show_error } from './errorHandler.js';
 
 export class ContactParticle {
     /**
@@ -15,7 +16,7 @@ export class ContactParticle {
     }
 }
 
-let find_canvas, find_canvas_ctx, tooltip, tooltip_username, tooltip_description;
+let find_canvas, find_canvas_ctx, tooltip, tooltip_username, tooltip_description, tooltip_pending;
 let preview_camera;
 let onContactClick = null;
 let onContactsUpdate = null;
@@ -25,20 +26,21 @@ export function initCanvasView(elements, onContactClickCallback, onContactsUpdat
     tooltip = elements.tooltip;
     tooltip_username = elements.tooltip_username;
     tooltip_description = elements.tooltip_description;
+    tooltip_pending = document.querySelector('#tooltip-pending') || tooltip.querySelector('.tooltip-pending');
     onContactClick = onContactClickCallback;
     onContactsUpdate = onContactsUpdateCallback;
-    
+
     find_canvas_ctx = find_canvas.getContext('2d');
     find_canvas_ctx.fillStyle = '#fff';
     find_canvas_ctx.fillRect(0, 0, find_canvas.width, find_canvas.height);
-    
+
     preview_camera = new PreviewCamera(-0.3, -0.3, [0, 0]);
-    
+
     // Set up wheel event for camera zoom
     window.addEventListener('wheel', (e) => {
         preview_camera.scroll(e.deltaY);
     });
-    
+
     // Set up canvas event listeners
     find_canvas.addEventListener('mousemove', (e) => {
         const rect = find_canvas.getBoundingClientRect();
@@ -84,17 +86,30 @@ export function initCanvasView(elements, onContactClickCallback, onContactsUpdat
             const dy = clickY - viewy;
             const distance = Math.sqrt(dx * dx + dy * dy);
 
-            if (distance <= point_size && !getPendingContactIds().has(contact.id)) {
-                // Contact was clicked, add to pending
-                try {
-                    await addToPending(contact.id);
-                    if (onContactsUpdate) {
-                        onContactsUpdate();
+            if (distance <= point_size) {
+                const isPending = getPendingContactIds().has(contact.id);
+                if (isPending) {
+                    // Show warning if clicking on pending contact
+                    show_error('Already Pending', `You have already sent a friend request to ${contact.name}. Please wait for them to respond.`);
+                    break;
+                } else {
+                    // Contact was clicked, add to pending
+                    try {
+                        await addToPending(contact.id);
+                        if (onContactsUpdate) {
+                            onContactsUpdate();
+                        }
+                    } catch (error) {
+                        console.error('Failed to add contact to pending:', error);
+                        if (error.message && error.message.includes('401')) {
+                            // Auth error will be handled by the error handler
+                            throw error;
+                        } else {
+                            show_error('Request Failed', error.message || 'Unable to send friend request. Please try again.');
+                        }
                     }
-                } catch (error) {
-                    console.error('Failed to add contact to pending:', error);
+                    break;
                 }
-                break;
             }
         }
     });
@@ -240,8 +255,8 @@ function draw_map(contact_particles) {
             });
         }
 
-        // Apply dimming for pending contacts
-        const opacity = is_pending ? 0.2 : 1.0;
+        // Apply dimming for pending contacts - make them darker
+        const opacity = is_pending ? 0.15 : 1.0;
         find_canvas_ctx.save();
         find_canvas_ctx.globalAlpha = opacity;
 
@@ -255,8 +270,14 @@ function draw_map(contact_particles) {
         } else {
             if (float) {
                 const grad = find_canvas_ctx.createLinearGradient(viewx - point_size, viewy - point_size, viewx + point_size, viewy + point_size);
-                grad.addColorStop(0, `#667eea`);
-                grad.addColorStop(1, `#764ba2`);
+                if (is_pending) {
+                    // Use darker gray gradient for pending contacts
+                    grad.addColorStop(0, `#555555`);
+                    grad.addColorStop(1, `#333333`);
+                } else {
+                    grad.addColorStop(0, `#667eea`);
+                    grad.addColorStop(1, `#764ba2`);
+                }
                 find_canvas_ctx.fillStyle = grad;
             }
             find_canvas_ctx.beginPath();
@@ -298,15 +319,17 @@ function draw_map(contact_particles) {
     draw_point(0, 0, 0);
     let cross = null;
     for (let contact of contact_particles.reverse()) {
-        find_canvas_ctx.fillStyle = `rgb(30, 170, 255)`;
         const is_pending = pendingIds.has(contact.contact.id);
+        // Use darker color for pending contacts
+        find_canvas_ctx.fillStyle = is_pending ? `rgb(100, 100, 100)` : `rgb(30, 170, 255)`;
         if (draw_point(contact.position[0], contact.position[1], contact.contact.distance, contact.contact, true, false, is_pending)) {
             cross = contact;
         }
     }
     if (cross !== null) {
-        find_canvas_ctx.fillStyle = `rgb(80, 200, 255)`;
         const is_pending = pendingIds.has(cross.contact.id);
+        // Use darker color for pending contacts
+        find_canvas_ctx.fillStyle = is_pending ? `rgb(120, 120, 120)` : `rgb(80, 200, 255)`;
         draw_point(cross.position[0], cross.position[1], cross.contact.distance, cross.contact, true, true, is_pending);
     }
     contact_particles.reverse();
@@ -329,7 +352,7 @@ function logic_tick() {
     const mousey = mousePos.y;
 
     let hovered_contact = null;
-    
+
     const currentContacts = appState.getCurrentContactParticles() || [];
 
     for (let contact_particle of currentContacts) {
@@ -359,8 +382,17 @@ function logic_tick() {
     }
 
     if (hovered_contact) {
+        const isPending = getPendingContactIds().has(hovered_contact.id);
         tooltip_username.textContent = hovered_contact.name;
         tooltip_description.textContent = hovered_contact.description || 'No description';
+        if (isPending && tooltip_pending) {
+            // Show pending indicator
+            tooltip_pending.textContent = '⏳ Friend request pending';
+            tooltip_pending.style.display = 'block';
+        } else if (tooltip_pending) {
+            // Hide pending indicator
+            tooltip_pending.style.display = 'none';
+        }
         tooltip.style.display = 'block';
         tooltip.style.left = (mousex + 15) + 'px';
         tooltip.style.top = (mousey + 15) + 'px';
@@ -375,7 +407,7 @@ let animationRunning = false;
 export function startCanvasAnimation() {
     if (animationRunning) return;
     animationRunning = true;
-    
+
     function tick() {
         if (appState.getFindView()) {
             const particles = appState.getCurrentContactParticles() || [];
@@ -387,7 +419,7 @@ export function startCanvasAnimation() {
             requestAnimationFrame(tick);
         }
     }
-    
+
     setInterval(() => logic_tick(), 200);
     requestAnimationFrame(tick);
 }

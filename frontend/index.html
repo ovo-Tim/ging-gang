@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ging Gang - Home</title>
+    <title>Ging Gang - Connect with Your Vibe</title>
+    <meta name="description" content="Find meaningful connections through intelligent AI-powered matching. Connect with people who truly match your vibe.">
     <style>
         * {
             margin: 0;
@@ -13,93 +14,639 @@
 
         body {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
             min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
             padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+
+        /* Animated background elements */
+        body::before,
+        body::after {
+            content: '';
+            position: absolute;
+            border-radius: 50%;
+            opacity: 0.08;
+            animation: float 20s infinite ease-in-out;
+            pointer-events: none;
+        }
+
+        body::before {
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, rgba(255,255,255,0.4) 0%, transparent 70%);
+            top: -150px;
+            left: -150px;
+            animation-delay: 0s;
+        }
+
+        body::after {
+            width: 500px;
+            height: 500px;
+            background: radial-gradient(circle, rgba(255,255,255,0.3) 0%, transparent 70%);
+            bottom: -200px;
+            right: -200px;
+            animation-delay: 10s;
+        }
+
+        @keyframes float {
+            0%, 100% {
+                transform: translate(0, 0) scale(1);
+            }
+            50% {
+                transform: translate(40px, -40px) scale(1.15);
+            }
+        }
+
+        .wrapper {
+            max-width: 1200px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 1;
         }
 
         .container {
-            background-color: #222;
-            border-radius: 16px;
-            padding: 60px 40px;
+            background: rgba(26, 26, 32, 0.97);
+            backdrop-filter: blur(20px);
+            border-radius: 28px;
+            padding: 70px 60px 60px;
             width: 100%;
-            max-width: 500px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5), 
+                        0 0 0 1px rgba(255, 255, 255, 0.08),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.05);
             text-align: center;
+            position: relative;
+            animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+            margin-bottom: 30px;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(40px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .logo-container {
+            margin-bottom: 28px;
+            position: relative;
+        }
+
+        .logo-container::after {
+            content: '';
+            position: absolute;
+            bottom: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #667eea, #764ba2, transparent);
+            border-radius: 2px;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 0.4;
+                width: 60px;
+            }
+            50% {
+                opacity: 1;
+                width: 80px;
+            }
         }
 
         .title {
             color: #fff;
-            font-size: 48px;
-            font-weight: 700;
+            font-size: 64px;
+            font-weight: 800;
             margin-bottom: 16px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, #667eea 0%, #a78bfa 50%, #764ba2 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
+            letter-spacing: -2px;
+            animation: gradientShift 4s ease infinite;
+            background-size: 200% 200%;
+            text-shadow: 0 0 80px rgba(102, 126, 234, 0.3);
+        }
+
+        @keyframes gradientShift {
+            0%, 100% {
+                background-position: 0% 50%;
+            }
+            50% {
+                background-position: 100% 50%;
+            }
         }
 
         .subtitle {
-            color: #bbb;
-            font-size: 18px;
-            margin-bottom: 48px;
+            color: #e0e0e0;
+            font-size: 22px;
+            margin-bottom: 12px;
+            font-weight: 500;
+            line-height: 1.6;
+            letter-spacing: -0.3px;
+        }
+
+        .tagline {
+            color: #9ca3af;
+            font-size: 16px;
+            margin-bottom: 50px;
+            font-weight: 400;
+            letter-spacing: 0.2px;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* Features Section */
+        .features-section {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 28px;
+            margin-top: 60px;
+            animation: fadeIn 1.2s ease-out 0.4s both;
+        }
+
+        .feature-card {
+            background: rgba(40, 40, 48, 0.7);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 36px 28px;
+            text-align: center;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid rgba(102, 126, 234, 0.15);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .feature-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #667eea, #764ba2, transparent);
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+
+        .feature-card:hover::before {
+            opacity: 1;
+        }
+
+        .feature-card:hover {
+            transform: translateY(-8px);
+            border-color: rgba(102, 126, 234, 0.4);
+            box-shadow: 0 20px 40px rgba(102, 126, 234, 0.25);
+            background: rgba(40, 40, 48, 0.9);
+        }
+
+        .feature-icon {
+            width: 72px;
+            height: 72px;
+            margin: 0 auto 24px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 8px 24px rgba(102, 126, 234, 0.3);
+            transition: transform 0.4s ease;
+        }
+
+        .feature-card:hover .feature-icon {
+            transform: scale(1.1) rotate(5deg);
+        }
+
+        .feature-icon::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.15), transparent);
+            transform: rotate(45deg);
+            animation: shine 4s infinite;
+        }
+
+        @keyframes shine {
+            0% { 
+                transform: translateX(-100%) translateY(-100%) rotate(45deg); 
+            }
+            100% { 
+                transform: translateX(100%) translateY(100%) rotate(45deg); 
+            }
+        }
+
+        .feature-title {
+            color: #fff;
+            font-size: 21px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            letter-spacing: -0.3px;
+        }
+
+        .feature-description {
+            color: #b8b8b8;
+            font-size: 15px;
+            line-height: 1.7;
+        }
+
+        /* How it works section */
+        .how-it-works {
+            margin-top: 70px;
+            padding-top: 60px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .section-title {
+            color: #fff;
+            font-size: 38px;
+            font-weight: 800;
+            margin-bottom: 50px;
+            background: linear-gradient(135deg, #667eea 0%, #a78bfa 50%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: -1px;
+            animation: gradientShift 4s ease infinite;
+            background-size: 200% 200%;
+        }
+
+        .steps {
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            max-width: 700px;
+            margin: 0 auto;
+        }
+
+        .step {
+            display: flex;
+            align-items: flex-start;
+            gap: 24px;
+            text-align: left;
+            background: rgba(40, 40, 48, 0.5);
+            padding: 28px 32px;
+            border-radius: 16px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid rgba(102, 126, 234, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .step::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: linear-gradient(180deg, #667eea, #764ba2);
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+
+        .step:hover::before {
+            opacity: 1;
+        }
+
+        .step:hover {
+            background: rgba(40, 40, 48, 0.8);
+            transform: translateX(8px);
+            border-color: rgba(102, 126, 234, 0.3);
+            box-shadow: 0 8px 24px rgba(102, 126, 234, 0.2);
+        }
+
+        .step-number {
+            flex-shrink: 0;
+            width: 48px;
+            height: 48px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-weight: 800;
+            font-size: 20px;
+            box-shadow: 0 4px 16px rgba(102, 126, 234, 0.4);
+            transition: transform 0.4s ease;
+        }
+
+        .step:hover .step-number {
+            transform: scale(1.1);
+        }
+
+        .step-content h3 {
+            color: #fff;
+            font-size: 19px;
+            font-weight: 700;
+            margin-bottom: 10px;
+            letter-spacing: -0.3px;
+        }
+
+        .step-content p {
+            color: #b8b8b8;
+            font-size: 15px;
+            line-height: 1.7;
         }
 
         .button-group {
             display: flex;
             flex-direction: column;
             gap: 16px;
+            animation: fadeIn 1s ease-out 0.3s both;
+            max-width: 400px;
+            margin: 0 auto;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
         .btn {
-            padding: 16px 32px;
+            padding: 20px 40px;
             border: none;
-            border-radius: 8px;
+            border-radius: 14px;
             font-size: 18px;
-            font-weight: 600;
+            font-weight: 700;
             cursor: pointer;
-            transition: transform 0.2s, opacity 0.2s, box-shadow 0.2s;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
             font-family: inherit;
             text-decoration: none;
             display: inline-block;
+            position: relative;
+            overflow: hidden;
+            letter-spacing: 0.2px;
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.15);
+            transform: translate(-50%, -50%);
+            transition: width 0.7s ease, height 0.7s ease;
+        }
+
+        .btn:hover::before {
+            width: 400px;
+            height: 400px;
         }
 
         .btn-primary {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: #fff;
+            box-shadow: 0 8px 24px rgba(102, 126, 234, 0.4),
+                        0 0 0 1px rgba(255, 255, 255, 0.1) inset;
         }
 
         .btn-secondary {
-            background: #333;
+            background: rgba(40, 40, 48, 0.9);
             color: #fff;
-            border: 2px solid #667eea;
+            border: 2px solid rgba(102, 126, 234, 0.4);
+            backdrop-filter: blur(10px);
         }
 
         .btn:hover {
-            transform: translateY(-2px);
-            opacity: 0.95;
-            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+            transform: translateY(-4px);
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 16px 40px rgba(102, 126, 234, 0.5),
+                        0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+        }
+
+        .btn-secondary:hover {
+            border-color: rgba(102, 126, 234, 0.8);
+            background: rgba(40, 40, 48, 1);
+            box-shadow: 0 16px 40px rgba(102, 126, 234, 0.3);
         }
 
         .btn:active {
-            transform: translateY(0);
+            transform: translateY(-2px);
+        }
+
+        .btn span {
+            position: relative;
+            z-index: 1;
         }
 
         .loading {
-            color: #bbb;
-            font-size: 16px;
+            color: #d0d0d0;
+            font-size: 17px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            padding: 24px;
+            font-weight: 500;
+        }
+
+        .spinner {
+            width: 24px;
+            height: 24px;
+            border: 3px solid rgba(102, 126, 234, 0.15);
+            border-top-color: #667eea;
+            border-radius: 50%;
+            animation: spin 0.9s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Responsive design */
+        @media (max-width: 900px) {
+            .features-section {
+                grid-template-columns: 1fr;
+                gap: 24px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 15px;
+            }
+
+            .container {
+                padding: 50px 35px;
+                border-radius: 24px;
+            }
+
+            .title {
+                font-size: 48px;
+                letter-spacing: -1.5px;
+            }
+
+            .subtitle {
+                font-size: 19px;
+            }
+
+            .tagline {
+                font-size: 15px;
+                margin-bottom: 40px;
+            }
+
+            .btn {
+                padding: 18px 32px;
+                font-size: 17px;
+            }
+
+            .section-title {
+                font-size: 32px;
+            }
+
+            .how-it-works {
+                margin-top: 60px;
+                padding-top: 50px;
+            }
+
+            .step {
+                padding: 24px 28px;
+            }
+
+            .step:hover {
+                transform: translateX(5px);
+            }
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 40px 25px;
+            }
+
+            .title {
+                font-size: 40px;
+            }
+
+            .subtitle {
+                font-size: 17px;
+            }
+
+            .feature-icon {
+                width: 64px;
+                height: 64px;
+                font-size: 32px;
+            }
+
+            .step {
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+            }
+
+            .step:hover {
+                transform: translateY(-3px);
+            }
+        }
+
+        @media (max-width: 400px) {
+            body {
+                padding: 10px;
+            }
+
+            .container {
+                padding: 35px 20px;
+                border-radius: 20px;
+            }
+
+            .title {
+                font-size: 36px;
+            }
+
+            .button-group {
+                max-width: 100%;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1 class="title">Ging Gang</h1>
-        <p class="subtitle">Connect with people who match your vibe</p>
-        <div id="content" class="button-group">
-            <p class="loading">Checking session...</p>
+    <div class="wrapper">
+        <div class="container">
+            <div class="logo-container">
+                <h1 class="title">Ging Gang</h1>
+            </div>
+            <p class="subtitle">Connect with people who match your vibe</p>
+            <p class="tagline">Discover meaningful connections through intelligent AI-powered matching</p>
+            <div id="content" class="button-group">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <span>Checking session...</span>
+                </div>
+            </div>
+
+            <div class="features-section">
+                <div class="feature-card">
+                    <div class="feature-icon">🤖</div>
+                    <h3 class="feature-title">AI-Powered Matching</h3>
+                    <p class="feature-description">Our intelligent system uses advanced vector embeddings to find people who truly match your personality, interests, and vibe.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">💬</div>
+                    <h3 class="feature-title">Real-Time Chat</h3>
+                    <p class="feature-description">Connect instantly with your matches through seamless real-time messaging. Share photos and build meaningful conversations.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">✨</div>
+                    <h3 class="feature-title">Smart Connections</h3>
+                    <p class="feature-description">Build your network with people who share your interests, values, and energy. Quality connections over quantity.</p>
+                </div>
+            </div>
+
+            <div class="how-it-works">
+                <h2 class="section-title">How It Works</h2>
+                <div class="steps">
+                    <div class="step">
+                        <div class="step-number">1</div>
+                        <div class="step-content">
+                            <h3>Create Your Profile</h3>
+                            <p>Sign up and let our AI generate a personalized description based on your interests, personality, and preferences.</p>
+                        </div>
+                    </div>
+                    <div class="step">
+                        <div class="step-number">2</div>
+                        <div class="step-content">
+                            <h3>Get Matched</h3>
+                            <p>Our intelligent matching system analyzes compatibility using vector embeddings to find people who match your vibe.</p>
+                        </div>
+                    </div>
+                    <div class="step">
+                        <div class="step-number">3</div>
+                        <div class="step-content">
+                            <h3>Connect & Chat</h3>
+                            <p>Send friend requests to your matches and start meaningful conversations through our real-time chat platform.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 

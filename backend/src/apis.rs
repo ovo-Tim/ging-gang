@@ -1,4 +1,5 @@
 use crate::auth::ChatMessage;
+use crate::friend_request::SendFriendRequestOutcome;
 use crate::get_user_description::{GetUserDescription, GetUserDescriptionState};
 use crate::state;
 use crate::state::WsEvent;
@@ -49,6 +50,16 @@ pub struct SimilarFriendsQuery {
     pub personality_weight: Option<f32>,
     pub hobbies_weight: Option<f32>,
     pub profession_weight: Option<f32>,
+}
+
+#[derive(Deserialize)]
+pub struct FriendRequestTarget {
+    pub target_user_id: i32,
+}
+
+#[derive(Deserialize)]
+pub struct FriendActionUser {
+    pub user_id: i32,
 }
 
 pub async fn sign_up(
@@ -678,6 +689,170 @@ pub async fn get_friend_list(
         Ok(friends) => (StatusCode::OK, Json(json!({ "friends": friends }))).into_response(),
         Err(e) => {
             warn!("Get friend list error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn get_pending_friends(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state.db.get_pending_friends(user.id).await {
+        Ok(pending) => (StatusCode::OK, Json(json!({ "pending": pending }))).into_response(),
+        Err(e) => {
+            warn!("Get pending friends error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn send_friend_request(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<FriendRequestTarget>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state
+        .db
+        .send_friend_request(user.id, req.target_user_id)
+        .await
+    {
+        Ok(SendFriendRequestOutcome::Sent) => {
+            (StatusCode::OK, Json(json!({"msg": "Friend request sent"}))).into_response()
+        }
+        Ok(SendFriendRequestOutcome::SelfAdd) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "Cannot send friend request to yourself"})),
+        )
+            .into_response(),
+        Ok(SendFriendRequestOutcome::TargetNotFound) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "User not found"})),
+        )
+            .into_response(),
+        Ok(SendFriendRequestOutcome::AlreadyFriends) => (
+            StatusCode::CONFLICT,
+            Json(json!({"error": "Already friends with this user"})),
+        )
+            .into_response(),
+        Ok(SendFriendRequestOutcome::AlreadyPending) => (
+            StatusCode::CONFLICT,
+            Json(json!({"error": "Friend request already pending"})),
+        )
+            .into_response(),
+        Ok(SendFriendRequestOutcome::Blocked) => (
+            StatusCode::CONFLICT,
+            Json(json!({"error": "Cannot send request; user is blocked"})),
+        )
+            .into_response(),
+        Err(e) => {
+            warn!("Send friend request error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn accept_friend_request(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<FriendActionUser>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state.db.accept_friend_request(user.id, req.user_id).await {
+        Ok(true) => (
+            StatusCode::OK,
+            Json(json!({"msg": "Friend request accepted"})),
+        )
+            .into_response(),
+        Ok(false) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "No pending friend request with this user"})),
+        )
+            .into_response(),
+        Err(e) => {
+            warn!("Accept friend request error: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn deny_friend_request(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<FriendActionUser>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state.db.deny_friend_request(user.id, req.user_id).await {
+        Ok(true) => (
+            StatusCode::OK,
+            Json(json!({"msg": "Friend request denied"})),
+        )
+            .into_response(),
+        Ok(false) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "No pending friend request with this user"})),
+        )
+            .into_response(),
+        Err(e) => {
+            warn!("Deny friend request error: {}", e);
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": "Database error"})),

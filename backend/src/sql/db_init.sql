@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS private_chat_messages (
     receiver_id INTEGER NOT NULL REFERENCES user_base(user_id) ON DELETE CASCADE,
 
     content TEXT NOT NULL,
-    
+
     message_type TEXT DEFAULT 'text',
 
     is_read BOOLEAN DEFAULT FALSE,
@@ -104,11 +104,11 @@ CREATE INDEX IF NOT EXISTS idx_chat_timestamp ON private_chat_messages (created_
 
 CREATE TABLE IF NOT EXISTS chat_message_images (
     message_id BIGINT PRIMARY KEY REFERENCES private_chat_messages(message_id) ON DELETE CASCADE,
-    
+
     image_data BYTEA NOT NULL,
-    mime_type TEXT NOT NULL, 
-    file_name TEXT,          
-    file_size INTEGER,       
-    
+    mime_type TEXT NOT NULL,
+    file_name TEXT,
+    file_size INTEGER,
+
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

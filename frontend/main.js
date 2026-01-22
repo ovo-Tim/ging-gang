@@ -29,8 +29,8 @@ function showAuthOptions() {
     if (!content) return;
 
     content.innerHTML = `
-        <a href="/login/" class="btn btn-primary">Login</a>
-        <a href="/signup/" class="btn btn-secondary">Sign Up</a>
+        <a href="/login/" class="btn btn-primary"><span>Login</span></a>
+        <a href="/signup/" class="btn btn-secondary"><span>Sign Up</span></a>
     `;
 }
 

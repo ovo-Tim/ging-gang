@@ -80,12 +80,31 @@ pub async fn signup(app: &Router, email: &str, nickname: &str) -> i32 {
         .unwrap();
 
     let res = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(res.status(), StatusCode::OK);
+    let status = res.status();
 
     let body_bytes = res.into_body().collect().await.unwrap().to_bytes();
     let body: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
 
-    body["user_id"]
-        .as_i64()
-        .expect("Signup should return user_id") as i32
+    if status != StatusCode::OK {
+        panic!(
+            "Signup failed with status {}. Body: {}",
+            status,
+            serde_json::to_string_pretty(&body).unwrap()
+        );
+    }
+
+    // Check for error field in response (signup endpoint returns 200 OK even on error)
+    if body.get("error").is_some() {
+        panic!(
+            "Signup failed. Response body: {}",
+            serde_json::to_string_pretty(&body).unwrap()
+        );
+    }
+
+    body["user_id"].as_i64().unwrap_or_else(|| {
+        panic!(
+            "Signup should return user_id. Response body: {}",
+            serde_json::to_string_pretty(&body).unwrap()
+        )
+    }) as i32
 }

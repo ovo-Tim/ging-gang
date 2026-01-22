@@ -97,21 +97,29 @@ async fn test_websocket_realtime_push() {
     let res = app.clone().oneshot(send_req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
 
-    let msg_future = ws_stream.next();
-    let msg = tokio::time::timeout(std::time::Duration::from_secs(2), msg_future)
-        .await
-        .expect("Timeout waiting for WS message")
-        .expect("WS stream closed unexpectedly")
-        .expect("WS error");
-
-    if let tokio_tungstenite::tungstenite::Message::Text(text) = msg {
-        let _event: serde_json::Value = serde_json::from_str(&text).unwrap();
-
-        tracing::info!("Received WS Msg: {}", text);
-
-        assert!(text.contains("Hello via WS!"));
-        assert!(text.contains("\"message_type\":\"text\""));
-    } else {
-        panic!("Expected Text message, got {:?}", msg);
+    // Server sends Ping every 3s for keepalive; skip non-Text frames until we get the push
+    let mut text_msg = None;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        let msg_future = ws_stream.next();
+        let msg = match tokio::time::timeout(std::time::Duration::from_secs(2), msg_future).await {
+            Ok(Some(Ok(m))) => m,
+            Ok(Some(Err(e))) => panic!("WS error: {:?}", e),
+            Ok(None) => panic!("WS stream closed unexpectedly"),
+            Err(_) => continue,
+        };
+        if let tokio_tungstenite::tungstenite::Message::Text(t) = msg {
+            text_msg = Some(t);
+            break;
+        }
+        // Skip Ping, Pong, etc.
     }
+
+    let text = text_msg.expect("Timeout waiting for Text message");
+    let _event: serde_json::Value = serde_json::from_str(&text).unwrap();
+
+    tracing::info!("Received WS Msg: {}", text);
+
+    assert!(text.contains("Hello via WS!"));
+    assert!(text.contains("\"message_type\":\"text\""));
 }

@@ -1,5 +1,6 @@
 use crate::auth::{ChatMessage, User};
 use crate::conf;
+use crate::friend_request::SendFriendRequestOutcome;
 use crate::traits::db_traits::DBTraits;
 use pgvector::Vector as PgVector;
 use tokio_postgres::{Error, NoTls};
@@ -30,6 +31,11 @@ const DB_MARK_READ_SQL: &str = include_str!("sql/mark_read.sql");
 
 const DB_GET_UNREAD_COUNT_SQL: &str = include_str!("sql/get_unread_count.sql");
 const DB_GET_FRIEND_LIST_SQL: &str = include_str!("sql/get_friend_list.sql");
+const DB_GET_FRIEND_STATUS_SQL: &str = include_str!("sql/get_friend_status.sql");
+const DB_GET_PENDING_FRIENDS_SQL: &str = include_str!("sql/get_pending_friends.sql");
+const DB_SEND_FRIEND_REQUEST_SQL: &str = include_str!("sql/send_friend_request.sql");
+const DB_ACCEPT_FRIEND_REQUEST_SQL: &str = include_str!("sql/accept_friend_request.sql");
+const DB_DENY_FRIEND_REQUEST_SQL: &str = include_str!("sql/deny_friend_request.sql");
 const DB_GET_PFP_SQL: &str = include_str!("sql/get_pfp.sql");
 const DB_SET_PFP_SQL: &str = include_str!("sql/set_pfp.sql");
 
@@ -67,6 +73,7 @@ impl DBTraits for Db {
         Ok(user_id)
     }
 
+    /// Returns the user and password hash for the given email.
     async fn get_user_for_login(&self, email: &str) -> Result<Option<(User, String)>, Error> {
         let row = self
             .client
@@ -317,6 +324,89 @@ impl DBTraits for Db {
             .collect();
 
         Ok(friends)
+    }
+
+    async fn send_friend_request(
+        &self,
+        requester_id: i32,
+        target_id: i32,
+    ) -> Result<SendFriendRequestOutcome, Error> {
+        if requester_id == target_id {
+            return Ok(SendFriendRequestOutcome::SelfAdd);
+        }
+        if self.get_user_by_id(target_id).await?.is_none() {
+            return Ok(SendFriendRequestOutcome::TargetNotFound);
+        }
+        let (id_a, id_b) = if requester_id < target_id {
+            (requester_id, target_id)
+        } else {
+            (target_id, requester_id)
+        };
+        let row = self
+            .client
+            .query_opt(DB_GET_FRIEND_STATUS_SQL, &[&id_a, &id_b])
+            .await?;
+        let status: Option<String> = row.map(|r| r.get("status"));
+        match status.as_deref() {
+            Some("Friends") => return Ok(SendFriendRequestOutcome::AlreadyFriends),
+            Some("Pending") => return Ok(SendFriendRequestOutcome::AlreadyPending),
+            Some("Blocked") => return Ok(SendFriendRequestOutcome::Blocked),
+            _ => {}
+        }
+        self.client
+            .execute(DB_SEND_FRIEND_REQUEST_SQL, &[&id_a, &id_b])
+            .await?;
+        Ok(SendFriendRequestOutcome::Sent)
+    }
+
+    async fn accept_friend_request(&self, accepter_id: i32, other_id: i32) -> Result<bool, Error> {
+        let (id_a, id_b) = if accepter_id < other_id {
+            (accepter_id, other_id)
+        } else {
+            (other_id, accepter_id)
+        };
+        if accepter_id != id_a && accepter_id != id_b {
+            return Ok(false);
+        }
+        let n = self
+            .client
+            .execute(DB_ACCEPT_FRIEND_REQUEST_SQL, &[&id_a, &id_b])
+            .await?;
+        Ok(n > 0)
+    }
+
+    async fn deny_friend_request(&self, denier_id: i32, other_id: i32) -> Result<bool, Error> {
+        let (id_a, id_b) = if denier_id < other_id {
+            (denier_id, other_id)
+        } else {
+            (other_id, denier_id)
+        };
+        if denier_id != id_a && denier_id != id_b {
+            return Ok(false);
+        }
+        let n = self
+            .client
+            .execute(DB_DENY_FRIEND_REQUEST_SQL, &[&id_a, &id_b])
+            .await?;
+        Ok(n > 0)
+    }
+
+    async fn get_pending_friends(&self, user_id: i32) -> Result<Vec<User>, Error> {
+        let rows = self
+            .client
+            .query(DB_GET_PENDING_FRIENDS_SQL, &[&user_id])
+            .await?;
+
+        let pending = rows
+            .iter()
+            .map(|row| User {
+                id: row.get("user_id"),
+                nickname: row.get("nickname"),
+                email: row.get("email"),
+            })
+            .collect();
+
+        Ok(pending)
     }
 
     async fn find_similar_users(

@@ -1,6 +1,6 @@
 import { Contact } from '../models/Contact.js';
 import { BOT_CONTACT_ID, BOT_CONTACT, getBotContact } from './bot.js';
-import { fetchApi, DEBUGGING, DEBUGGING2 } from './config.js';
+import { fetchApi, DEBUGGING, DEBUGGING2, SERVER_CONFIG } from './config.js';
 
 
 // Mock data for debugging
@@ -105,6 +105,18 @@ export async function getContacts() {
     const bot = getBotContact();
     friends = [bot, ...friends.filter((c) => c.id !== BOT_CONTACT_ID)];
     refreshPendingContacts();
+
+    // Update pending IDs set for non-debugging mode
+    if (!DEBUGGING) {
+        if (!getPendingContactIds.pendingIds) {
+            getPendingContactIds.pendingIds = new Set();
+        }
+        getPendingContactIds.pendingIds.clear();
+        for (const p of pending) {
+            getPendingContactIds.pendingIds.add(p.id);
+        }
+    }
+
     return {
         friends,
         pending
@@ -135,7 +147,7 @@ export async function searchNewContacts(params = {}) {
         if (params.limit !== undefined) {
             queryParams.set('limit', String(params.limit));
         }
-        
+
         const queryString = queryParams.toString();
         const url = `friends/similar?${queryString}`;
         const result = await fetchApi(url);
@@ -159,16 +171,146 @@ export async function searchNewContacts(params = {}) {
 
 /**
  * @param {number} contactId
- * @returns {Promise<{success: boolean}>}
+ * @returns {Promise<{success: boolean, msg?: string, error?: string}>}
  */
 export async function addToPending(contactId) {
     if (DEBUGGING) {
         return simulatedEnvironment.addToPending(contactId);
     } else {
-        // Note: The backend doesn't have an addToPending endpoint yet
-        // This is a placeholder that should be implemented on the backend
-        console.warn('addToPending endpoint not implemented on backend');
-        throw new Error('Feature not yet implemented on backend');
+        try {
+            const response = await fetch(`${SERVER_CONFIG.baseUrl}/friends/request`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ target_user_id: contactId }),
+                credentials: 'include',
+                cache: 'no-store'
+            });
+            if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error('401: Session expired');
+                }
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `Request failed: ${response.status}`);
+            }
+            const data = await response.json();
+
+            // Update pending IDs set immediately so the contact appears dimmed on canvas
+            if (!getPendingContactIds.pendingIds) {
+                getPendingContactIds.pendingIds = new Set();
+            }
+            getPendingContactIds.pendingIds.add(contactId);
+
+            return { success: true, msg: data.msg };
+        } catch (error) {
+            if (error.message && error.message.includes('401')) {
+                throw error;
+            }
+            console.error('Send friend request error:', error);
+            throw new Error(error.message || 'Failed to send friend request. Please check your connection.');
+        }
+    }
+}
+
+/**
+ * @param {number} contactId
+ * @returns {Promise<{success: boolean, msg?: string, error?: string}>}
+ */
+export async function acceptFriendRequest(contactId) {
+    if (DEBUGGING) {
+        // Mock implementation for debugging
+        const index = simulatedEnvironment.pending.findIndex(c => c.id === contactId);
+        if (index !== -1) {
+            const contact = simulatedEnvironment.pending.splice(index, 1)[0];
+            simulatedEnvironment.friends.push(contact);
+            simulatedEnvironment.pendingContactIds.delete(contactId);
+            return { success: true, msg: 'Friend request accepted' };
+        }
+        return { success: false, error: 'Friend request not found' };
+    } else {
+        try {
+            const response = await fetch(`${SERVER_CONFIG.baseUrl}/friends/accept`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ user_id: contactId }),
+                credentials: 'include',
+                cache: 'no-store'
+            });
+            if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error('401: Session expired');
+                }
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `Request failed: ${response.status}`);
+            }
+            const data = await response.json();
+
+            // Remove from pending IDs set immediately
+            if (getPendingContactIds.pendingIds) {
+                getPendingContactIds.pendingIds.delete(contactId);
+            }
+
+            return { success: true, msg: data.msg };
+        } catch (error) {
+            if (error.message && error.message.includes('401')) {
+                throw error;
+            }
+            console.error('Accept friend request error:', error);
+            throw new Error(error.message || 'Failed to accept friend request. Please check your connection.');
+        }
+    }
+}
+
+/**
+ * @param {number} contactId
+ * @returns {Promise<{success: boolean, msg?: string, error?: string}>}
+ */
+export async function denyFriendRequest(contactId) {
+    if (DEBUGGING) {
+        // Mock implementation for debugging
+        const index = simulatedEnvironment.pending.findIndex(c => c.id === contactId);
+        if (index !== -1) {
+            simulatedEnvironment.pending.splice(index, 1);
+            simulatedEnvironment.pendingContactIds.delete(contactId);
+            return { success: true, msg: 'Friend request denied' };
+        }
+        return { success: false, error: 'Friend request not found' };
+    } else {
+        try {
+            const response = await fetch(`${SERVER_CONFIG.baseUrl}/friends/deny`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ user_id: contactId }),
+                credentials: 'include',
+                cache: 'no-store'
+            });
+            if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error('401: Session expired');
+                }
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `Request failed: ${response.status}`);
+            }
+            const data = await response.json();
+
+            // Remove from pending IDs set immediately
+            if (getPendingContactIds.pendingIds) {
+                getPendingContactIds.pendingIds.delete(contactId);
+            }
+
+            return { success: true, msg: data.msg };
+        } catch (error) {
+            if (error.message && error.message.includes('401')) {
+                throw error;
+            }
+            console.error('Deny friend request error:', error);
+            throw new Error(error.message || 'Failed to deny friend request. Please check your connection.');
+        }
     }
 }
 
@@ -176,5 +318,17 @@ export async function addToPending(contactId) {
  * @returns {Set<number>}
  */
 export function getPendingContactIds() {
-    return simulatedEnvironment.pendingContactIds;
+    if (DEBUGGING) {
+        return simulatedEnvironment.pendingContactIds;
+    } else {
+        // In non-debugging mode, we need to track pending IDs from the actual API response
+        // This will be updated when getContacts() is called
+        if (!getPendingContactIds.pendingIds) {
+            getPendingContactIds.pendingIds = new Set();
+        }
+        return getPendingContactIds.pendingIds;
+    }
 }
+
+// Initialize the pending IDs set for non-debugging mode
+getPendingContactIds.pendingIds = null;

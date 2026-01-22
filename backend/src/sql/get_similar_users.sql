@@ -36,6 +36,12 @@ WHERE ub.user_id <> $1
         ($4::real) * (uo.hobbies_vector <-> me.hobbies_vector) +
         ($5::real) * (uo.profession_interests_vector <-> me.profession_interests_vector)
       ) IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM user_friends uf
+    WHERE ((uf.user_a_id = $1 AND uf.user_b_id = ub.user_id) OR
+           (uf.user_b_id = $1 AND uf.user_a_id = ub.user_id))
+    AND uf.status IN ('Friends', 'Pending', 'Blocked')
+  )
 ORDER BY distance ASC
 LIMIT $6;
 

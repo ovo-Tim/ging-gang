@@ -59,6 +59,7 @@ impl Llm {
             .json(&serde_json::json!({
                 "model": &llm_conf.name,
                 "messages": messages,
+                "extra_body": {"enable_thinking": true},
                 "stream": true,
                 "stream_options": { "include_usage": true },
             }));

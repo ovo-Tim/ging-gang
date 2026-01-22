@@ -51,11 +51,22 @@ impl GetUserDescription {
                     let mut guard = state.user_description_streams.lock().unwrap();
                     guard.remove(&user_id);
                 }
+                // If content contains <interaction_ends/>, return the Chinese message instead
+                if content.contains("<interaction_ends/>") {
+                    return Ok(GetUserDescriptionState::Finished(
+                        "您的信息已录入".to_string(),
+                    ));
+                }
                 return Ok(GetUserDescriptionState::Finished(content));
             } else {
-                return Ok(GetUserDescriptionState::Outputting(
-                    stream_state.content.clone(),
-                ));
+                let content = stream_state.content.clone();
+                // If content contains <interaction_ends/>, return the Chinese message instead
+                if content.contains("<interaction_ends/>") {
+                    return Ok(GetUserDescriptionState::Outputting(
+                        "您的信息已录入".to_string(),
+                    ));
+                }
+                return Ok(GetUserDescriptionState::Outputting(content));
             }
         }
 
@@ -155,7 +166,7 @@ impl GetUserDescription {
     }
 }
 
-async fn persist_description_and_embeddings(
+pub async fn persist_description_and_embeddings(
     user_id: i32,
     resp: &str,
     state: &State,
@@ -163,33 +174,109 @@ async fn persist_description_and_embeddings(
     // When the interaction is finished, parse the four sections and persist them.
     let (overall, personality, hobbies, profession_interests) = parse_description_sections(resp)?;
 
+    let overall_trimmed = overall.trim();
+    let personality_trimmed = personality.trim();
+    let hobbies_trimmed = hobbies.trim();
+    let profession_interests_trimmed = profession_interests.trim();
+
+    // Validate that we have at least some content
+    if overall_trimmed.is_empty() {
+        return Err("Overall description is empty after parsing".into());
+    }
+
     state
         .db
         .set_user_description(
             user_id,
-            overall.trim(),
-            personality.trim(),
-            hobbies.trim(),
-            profession_interests.trim(),
+            overall_trimmed,
+            personality_trimmed,
+            hobbies_trimmed,
+            profession_interests_trimmed,
         )
-        .await?;
+        .await
+        .map_err(|e| format!("Failed to set user description: {}", e))?;
 
     // Generate and persist embeddings for each description section.
-    let main_embedding = state.embedding_model.get_embedding(overall.trim()).await?;
-    let personality_embedding = state
+    // Use a placeholder for empty sections to avoid API errors
+    const EXPECTED_DIMENSION: usize = 1024;
+
+    let main_embedding = state
         .embedding_model
-        .get_embedding(personality.trim())
-        .await?;
-    let hobbies_embedding = state.embedding_model.get_embedding(hobbies.trim()).await?;
-    let profession_embedding = state
-        .embedding_model
-        .get_embedding(profession_interests.trim())
-        .await?;
+        .get_embedding(overall_trimmed)
+        .await
+        .map_err(|e| format!("Failed to get embedding for overall: {}", e))?;
+
+    if main_embedding.len() != EXPECTED_DIMENSION {
+        return Err(format!(
+            "Main embedding has wrong dimension: expected {}, got {}",
+            EXPECTED_DIMENSION,
+            main_embedding.len()
+        )
+        .into());
+    }
+
+    let personality_embedding = if personality_trimmed.is_empty() {
+        vec![0.0; EXPECTED_DIMENSION] // Use zero vector for empty sections
+    } else {
+        state
+            .embedding_model
+            .get_embedding(personality_trimmed)
+            .await
+            .map_err(|e| format!("Failed to get embedding for personality: {}", e))?
+    };
+
+    if personality_embedding.len() != EXPECTED_DIMENSION {
+        return Err(format!(
+            "Personality embedding has wrong dimension: expected {}, got {}",
+            EXPECTED_DIMENSION,
+            personality_embedding.len()
+        )
+        .into());
+    }
+
+    let hobbies_embedding = if hobbies_trimmed.is_empty() {
+        vec![0.0; EXPECTED_DIMENSION]
+    } else {
+        state
+            .embedding_model
+            .get_embedding(hobbies_trimmed)
+            .await
+            .map_err(|e| format!("Failed to get embedding for hobbies: {}", e))?
+    };
+
+    if hobbies_embedding.len() != EXPECTED_DIMENSION {
+        return Err(format!(
+            "Hobbies embedding has wrong dimension: expected {}, got {}",
+            EXPECTED_DIMENSION,
+            hobbies_embedding.len()
+        )
+        .into());
+    }
+
+    let profession_embedding = if profession_interests_trimmed.is_empty() {
+        vec![0.0; EXPECTED_DIMENSION]
+    } else {
+        state
+            .embedding_model
+            .get_embedding(profession_interests_trimmed)
+            .await
+            .map_err(|e| format!("Failed to get embedding for profession interests: {}", e))?
+    };
+
+    if profession_embedding.len() != EXPECTED_DIMENSION {
+        return Err(format!(
+            "Profession interests embedding has wrong dimension: expected {}, got {}",
+            EXPECTED_DIMENSION,
+            profession_embedding.len()
+        )
+        .into());
+    }
 
     state
         .db
         .set_user_main_vector(user_id, &main_embedding)
-        .await?;
+        .await
+        .map_err(|e| format!("Failed to set user main vector: {}", e))?;
 
     state
         .db
@@ -199,7 +286,8 @@ async fn persist_description_and_embeddings(
             &hobbies_embedding,
             &profession_embedding,
         )
-        .await?;
+        .await
+        .map_err(|e| format!("Failed to set user other vectors: {}", e))?;
 
     Ok(())
 }

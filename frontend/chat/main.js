@@ -1040,10 +1040,22 @@ async function update_mid_panel(clear_only = false) {
             timeElement.textContent = format_time_elapsed(timestamp);
         }
 
-        // Update message text
+        // Update message text with markdown rendering
         const textElement = node.querySelector('.message-text');
         if (textElement) {
-            textElement.textContent = data[i].data;
+            const messageText = data[i].data || '';
+            // Check if marked is available (from CDN)
+            if (typeof marked !== 'undefined') {
+                // Configure marked to use breaks for single line breaks
+                marked.setOptions({
+                    breaks: true,
+                    gfm: true
+                });
+                textElement.innerHTML = marked.parse(messageText);
+            } else {
+                // Fallback to plain text if marked is not available
+                textElement.textContent = messageText;
+            }
         }
 
         if (mid_panel_chats.children.length <= i) {

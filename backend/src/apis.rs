@@ -62,6 +62,11 @@ pub struct FriendActionUser {
     pub user_id: i32,
 }
 
+#[derive(Deserialize)]
+pub struct SetCustomizedDescriptionRequest {
+    pub description: String,
+}
+
 pub async fn sign_up(
     State(state): State<Arc<state::State>>,
     Json(create_user): Json<CreateUser>,
@@ -1073,6 +1078,43 @@ pub async fn get_similar_friends(
         }
         Err(e) => {
             warn!("Get similar friends error: {:?}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "Database error"})),
+            )
+                .into_response()
+        }
+    }
+}
+
+pub async fn set_customized_description(
+    State(state): State<Arc<crate::state::State>>,
+    auth_session: AuthSession<Backend>,
+    Json(req): Json<SetCustomizedDescriptionRequest>,
+) -> impl IntoResponse {
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
+
+    match state
+        .db
+        .set_user_customized_description(user.id, &req.description)
+        .await
+    {
+        Ok(_) => (
+            StatusCode::OK,
+            Json(json!({"msg": "Description updated successfully"})),
+        )
+            .into_response(),
+        Err(e) => {
+            warn!("Set customized description error: {}", e);
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({"error": "Database error"})),

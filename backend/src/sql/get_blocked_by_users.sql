@@ -5,7 +5,8 @@ SELECT
         ELSE user_a_id
     END AS user_id,
     ub.nickname,
-    ul.email
+    ul.email,
+    ub.description
 FROM user_friends uf
 LEFT JOIN user_base ub ON (
     CASE 

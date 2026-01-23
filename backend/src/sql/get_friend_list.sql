@@ -1,7 +1,8 @@
 SELECT 
     ub.user_id,
     ub.nickname,
-    ul.email
+    ul.email,
+    ub.description
 FROM user_friends uf
 JOIN user_base ub ON (
     (uf.user_a_id = $1 AND ub.user_id = uf.user_b_id) OR

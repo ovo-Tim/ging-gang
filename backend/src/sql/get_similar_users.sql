@@ -15,6 +15,7 @@ WITH me AS (
 SELECT
     ub.user_id,
     ub.nickname,
+    ub.description,
     (
         ($2::real) * (um.main_vector <-> me.main_vector) +
         ($3::real) * (uo.personality_vector <-> me.personality_vector) +

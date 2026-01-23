@@ -1,5 +1,6 @@
 use crate::auth::{ChatMessage, User};
 use crate::conf;
+use std::future::Future;
 use tokio_postgres::Error;
 
 pub trait DBTraits: Sized {
@@ -173,5 +174,11 @@ pub trait DBTraits: Sized {
         user_id: i32,
         avatar_data: &[u8],
         mime_type: &str,
+    ) -> impl Future<Output = Result<(), Error>> + Send;
+
+    fn set_user_customized_description(
+        &self,
+        user_id: i32,
+        description: &str,
     ) -> impl Future<Output = Result<(), Error>> + Send;
 }

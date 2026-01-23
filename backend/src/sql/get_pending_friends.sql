@@ -2,6 +2,7 @@ SELECT
     ub.user_id,
     ub.nickname,
     ul.email,
+    ub.description,
     uf.requester_id,
     CASE 
         WHEN uf.requester_id = $1 THEN true

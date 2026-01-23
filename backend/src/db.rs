@@ -43,6 +43,7 @@ const DB_GET_BLOCKED_USERS_SQL: &str = include_str!("sql/get_blocked_users.sql")
 const DB_GET_BLOCKED_BY_USERS_SQL: &str = include_str!("sql/get_blocked_by_users.sql");
 const DB_GET_PFP_SQL: &str = include_str!("sql/get_pfp.sql");
 const DB_SET_PFP_SQL: &str = include_str!("sql/set_pfp.sql");
+const DB_SET_USER_CUSTOMIZED_DESCRIPTION_SQL: &str = include_str!("sql/set_user_customized_description.sql");
 
 pub struct Db {
     client: tokio_postgres::Client,
@@ -90,6 +91,7 @@ impl DBTraits for Db {
                 id: row.get("user_id"),
                 nickname: row.get("nickname"),
                 email: row.get("email"),
+                description: row.get("description"),
             };
             let hash: String = row.get("password_hash");
             Ok(Some((user, hash)))
@@ -106,6 +108,7 @@ impl DBTraits for Db {
                 id: row.get("user_id"),
                 nickname: row.get("nickname"),
                 email: row.get("email"),
+                description: row.get("description"),
             }))
         } else {
             Ok(None)
@@ -325,6 +328,7 @@ impl DBTraits for Db {
                 id: row.get("user_id"),
                 nickname: row.get("nickname"),
                 email: row.get("email"),
+                description: row.get("description"),
             })
             .collect();
 
@@ -441,6 +445,7 @@ impl DBTraits for Db {
                 id: row.get("user_id"),
                 nickname: row.get("nickname"),
                 email: row.get("email"),
+                description: row.get("description"),
             })
             .collect();
 
@@ -459,6 +464,7 @@ impl DBTraits for Db {
                 id: row.get("user_id"),
                 nickname: row.get("nickname"),
                 email: row.get("email"),
+                description: row.get("description"),
             })
             .collect();
 
@@ -477,6 +483,7 @@ impl DBTraits for Db {
                 id: row.get("user_id"),
                 nickname: row.get("nickname"),
                 email: row.get("email"),
+                description: row.get("description"),
             })
             .collect();
 
@@ -495,6 +502,7 @@ impl DBTraits for Db {
                 id: row.get("user_id"),
                 nickname: row.get("nickname"),
                 email: row.get("email"),
+                description: row.get("description"),
             })
             .collect();
 
@@ -532,6 +540,7 @@ impl DBTraits for Db {
                     id: row.get("user_id"),
                     nickname: row.get("nickname"),
                     email: String::new(),
+                    description: row.get("description"),
                 };
                 let distance: f64 = row.get("distance");
                 (user, distance)
@@ -582,6 +591,13 @@ impl DBTraits for Db {
     ) -> Result<(), Error> {
         self.client
             .execute(DB_SET_PFP_SQL, &[&user_id, &avatar_data, &mime_type])
+            .await?;
+        Ok(())
+    }
+
+    async fn set_user_customized_description(&self, user_id: i32, description: &str) -> Result<(), Error> {
+        self.client
+            .execute(DB_SET_USER_CUSTOMIZED_DESCRIPTION_SQL, &[&description, &user_id])
             .await?;
         Ok(())
     }

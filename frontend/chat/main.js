@@ -43,6 +43,8 @@ const profile_nickname = document.querySelector('#profile-nickname');
 const profile_email = document.querySelector('#profile-email');
 const profile_card_error = document.querySelector('#profile-card-error');
 const profile_card_error_text = document.querySelector('#profile-card-error-text');
+const profile_customized_description = document.querySelector('#profile-customized-description');
+const profile_card_save = document.querySelector('#profile-card-save');
 const sidebar_resize_handle = document.querySelector('#sidebar-resize-handle');
 
 // Sidebar resize functionality
@@ -401,6 +403,7 @@ async function showProfileCard() {
     profile_user_id.textContent = user.id || '—';
     profile_nickname.textContent = user.nickname || '—';
     profile_email.textContent = user.email || '—';
+    profile_customized_description.value = user.description || '';
 
     // Update profile picture
     updateProfilePictureDisplay(user, user.id);
@@ -458,6 +461,47 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && profile_card_overlay?.classList.contains('show')) {
         hideProfileCard();
     }
+});
+
+async function saveCustomizedDescription() {
+    const description = profile_customized_description.value;
+
+    try {
+        const response = await fetch(`${window.SERVER_CONFIG.baseUrl}/user/customized_description`, {
+            method: 'POST',
+            credentials: 'include',
+            cache: 'no-store',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ description }),
+        });
+
+        if (!response.ok) {
+            if (response.status === 401) {
+                handle_auth_error();
+                hideProfileCard();
+            } else {
+                const errorData = await response.json().catch(() => ({ error: 'Failed to save description.' }));
+                throw new Error(errorData.error || 'Failed to save description.');
+            }
+        } else {
+            // Success
+            hideProfileCard();
+            // Refresh user info to get updated description
+            const user = await loadUserInfo();
+            if (user) {
+                updateUserNameCard(user);
+            }
+        }
+    } catch (error) {
+        console.error('Failed to save description:', error);
+        showProfileCardError(error.message);
+    }
+}
+
+profile_card_save?.addEventListener('click', () => {
+    saveCustomizedDescription();
 });
 
 // Profile picture upload functionality

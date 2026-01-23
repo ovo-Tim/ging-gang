@@ -995,6 +995,30 @@
         .profile-card-btn-secondary:hover {
             background: #444;
         }
+
+        .profile-card-btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+        }
+
+        .profile-info-textarea {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #444;
+            border-radius: 8px;
+            background: #333;
+            color: #fff;
+            font-size: 16px;
+            resize: vertical;
+            outline: none;
+            transition: border-color 0.2s ease, background-color 0.2s ease;
+            box-sizing: border-box;
+        }
+
+        .profile-info-textarea:focus {
+            border-color: #667eea;
+            background-color: #2a2a2a;
+        }
     </style>
 </head>
 
@@ -1101,10 +1125,16 @@
                         <span class="profile-info-label">Email</span>
                         <span class="profile-info-value" id="profile-email">—</span>
                     </div>
+                    <div class="profile-info-row">
+                        <span class="profile-info-label">Customized Description</span>
+                        <textarea id="profile-customized-description" class="profile-info-textarea" rows="3"
+                            placeholder="Tell everyone a little about yourself..."></textarea>
+                    </div>
                 </div>
             </div>
             <div class="profile-card-footer">
                 <button class="profile-card-btn profile-card-btn-secondary" id="profile-card-cancel">Close</button>
+                <button class="profile-card-btn profile-card-btn-primary" id="profile-card-save">Save</button>
             </div>
         </div>
     </div>

@@ -4,7 +4,7 @@ import { appState } from './state/appState.js';
 import { profilePictures as pfps, profilePictureStatus as pfps_status } from './models/profilePictures.js';
 import { BOT_CONTACT_ID, clearBotHistory } from './api/bot.js';
 import { getContacts } from './api/contacts.js';
-import { sendMessage, initSelfId } from './api/messages.js';
+import { sendMessage, initSelfId, sendImage } from './api/messages.js';
 import { setSelfId } from './api/websocket.js';
 import { uploadPfp } from './api/pfp.js';
 import { initErrorHandler, show_error, handle_auth_error, handle_connection_error } from './ui/errorHandler.js';
@@ -21,6 +21,8 @@ const detail_id = document.querySelector('#detail-id');
 const detail_description = document.querySelector('#detail-description');
 const textarea = document.querySelector('.mid_panel_new_chat_enter');
 const send_btn = document.querySelector('.mid_panel_new_chat_send');
+const attach_file_btn = document.querySelector('#attach-file-btn');
+const image_file_input = document.querySelector('#image-file-input');
 const mid_panel_new_chat = document.querySelector('.mid_panel_new_chat');
 const logout_btn = document.querySelector('#logout-btn');
 const clear_bot_history_btn = document.querySelector('#clear-bot-history-btn');
@@ -213,6 +215,24 @@ async function UIsend_message() {
     }
 }
 
+async function UIsend_image(file) {
+    const selected_userId = appState.getSelectedUserId();
+    if (selected_userId !== null) {
+        try {
+            await sendImage(selected_userId, file);
+            await update_mid_panel();
+            scroll_to_bottom();
+        } catch (err) {
+            console.error('Failed to send image:', err);
+            if (err.message && err.message.includes('401')) {
+                handle_auth_error();
+            } else {
+                show_error('Send Failed', 'Unable to send image. Please check your connection and try again.');
+            }
+        }
+    }
+}
+
 function update_left_panel() {
     getContacts().then(split => {
         appState.setContactsByStatus(split);
@@ -227,6 +247,22 @@ function update_left_panel() {
 send_btn.addEventListener(`click`, (e) => {
     UIsend_message();
 });
+
+attach_file_btn.addEventListener('click', () => {
+    image_file_input.click();
+});
+
+image_file_input.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+        return;
+    }
+    // Reset file input so the same file can be selected again
+    e.target.value = '';
+
+    await UIsend_image(file);
+});
+
 
 textarea.addEventListener(`input`, (e) => {
     textarea.style.height = 'auto';

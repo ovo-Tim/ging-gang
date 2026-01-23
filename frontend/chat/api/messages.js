@@ -134,6 +134,7 @@ export async function getMessages(contactId) {
             for (const m of messageArray) {
                 if (!m) continue;
                 arr.push(new Message({
+                    message_id: m?.message_id,
                     date: typeof m?.date === 'number'
                         ? m.date
                         : (m?.created_at ? Date.parse(m.created_at) : Date.now()),
@@ -141,6 +142,7 @@ export async function getMessages(contactId) {
                     user_id: typeof m?.user_id === 'number'
                         ? m.user_id
                         : (typeof m?.sender_id === 'number' ? m.sender_id : contactId),
+                    message_type: m?.message_type,
                 }));
             }
             arr.sort((a, b) => (a.date || 0) - (b.date || 0));
@@ -200,6 +202,49 @@ export async function sendMessage(contactId, data) {
             }
             console.error('Send message error:', error);
             throw new Error('Failed to send message. Please check your connection.');
+        }
+    }
+}
+
+/**
+ *
+ * @param {number} contactId
+ * @param {File} file
+ * @returns {Promise<{msg: string, message_id: number}>}
+ */
+export async function sendImage(contactId, file) {
+    if (contactId === BOT_CONTACT_ID) {
+        // Sending images to bot is not supported yet
+        return { msg: 'not supported', message_id: 0 };
+    }
+    if (DEBUGGING) {
+        // sending images in debug mode is not supported
+        return { msg: 'not supported', message_id: 0 };
+    } else {
+        try {
+            const formData = new FormData();
+            formData.append('receiver_id', contactId);
+            formData.append('image', file);
+
+            const response = await fetch(`${SERVER_CONFIG.baseUrl}/chat/send_image`, {
+                method: 'POST',
+                body: formData,
+                credentials: 'include'
+            });
+            if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error('401: Session expired');
+                }
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || `Request failed: ${response.status}`);
+            }
+            return response.json();
+        } catch (error) {
+            if (error.message && error.message.includes('401')) {
+                throw error;
+            }
+            console.error('Send image error:', error);
+            throw new Error('Failed to send image. Please check your connection.');
         }
     }
 }

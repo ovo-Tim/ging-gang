@@ -148,18 +148,23 @@ export async function update_mid_panel(clear_only = false) {
         // Update message text with markdown rendering
         const textElement = node.querySelector('.message-text');
         if (textElement) {
-            const messageText = data[i].data || '';
-            // Check if marked is available (from CDN)
-            if (typeof marked !== 'undefined') {
-                // Configure marked to use breaks for single line breaks
-                marked.setOptions({
-                    breaks: true,
-                    gfm: true
-                });
-                textElement.innerHTML = marked.parse(messageText);
+            if (data[i].message_type === 'image') {
+                const imageId = data[i].message_id;
+                textElement.innerHTML = `<img src="${SERVER_CONFIG.baseUrl}/chat/image/${imageId}" alt="Image" style="max-width: 100%; border-radius: 8px;">`;
             } else {
-                // Fallback to plain text if marked is not available
-                textElement.textContent = messageText;
+                const messageText = data[i].data || '';
+                // Check if marked is available (from CDN)
+                if (typeof marked !== 'undefined') {
+                    // Configure marked to use breaks for single line breaks
+                    marked.setOptions({
+                        breaks: true,
+                        gfm: true
+                    });
+                    textElement.innerHTML = marked.parse(messageText);
+                } else {
+                    // Fallback to plain text if marked is not available
+                    textElement.textContent = messageText;
+                }
             }
         }
 

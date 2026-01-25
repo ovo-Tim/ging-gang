@@ -108,7 +108,7 @@ impl GetUserDescription {
             // Stream tokens into the shared state.
             if let Err(e) = state_clone
                 .llm
-                .stream_chat(messages, {
+                .stream_chat(user_id, messages, {
                     let streams = Arc::clone(&state_clone.user_description_streams);
                     move |delta: &str| {
                         let mut guard = streams.lock().unwrap();

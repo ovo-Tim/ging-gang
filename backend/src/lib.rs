@@ -8,6 +8,7 @@ pub mod get_user_description;
 pub mod llm;
 pub mod msg_handler;
 pub mod pg_session_store;
+pub mod rate_limiter;
 pub mod router;
 pub mod state;
 pub mod traits;

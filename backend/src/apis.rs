@@ -158,25 +158,33 @@ pub async fn get_chat(
     auth_session: AuthSession<Backend>,
     Json(req): Json<Value>,
 ) -> impl IntoResponse {
-    if auth_session.user.is_none() {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({"error": "Not logged in"})),
-        )
-            .into_response();
-    }
+    let user = match auth_session.user {
+        Some(u) => u,
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"error": "Not logged in"})),
+            )
+                .into_response();
+        }
+    };
 
     let messages = match extract_messages_from_request(&req) {
         Ok(msgs) => msgs,
         Err(err) => return err.into_response(),
     };
 
-    match state.llm.get_chat(messages).await {
+    match state.llm.get_chat(user.id, messages).await {
         Ok(resp) => Json(json!({"resp": resp})).into_response(),
         Err(e) => {
             warn!("Error occurred in get_chat: {}", e);
+            let status = if e.downcast_ref::<crate::rate_limiter::RateLimitError>().is_some() {
+                StatusCode::TOO_MANY_REQUESTS
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            };
             (
-                StatusCode::INTERNAL_SERVER_ERROR,
+                status,
                 Json(json!({"error": e.to_string()})),
             )
                 .into_response()
@@ -231,8 +239,13 @@ pub async fn get_user_description(
             .into_response(),
         Err(e) => {
             warn!("Error in get_user_description: {}", e);
+            let status = if e.downcast_ref::<crate::rate_limiter::RateLimitError>().is_some() {
+                StatusCode::TOO_MANY_REQUESTS
+            } else {
+                StatusCode::INTERNAL_SERVER_ERROR
+            };
             (
-                StatusCode::INTERNAL_SERVER_ERROR,
+                status,
                 Json(json!({"error": e.to_string()})),
             )
                 .into_response()

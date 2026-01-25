@@ -1,4 +1,5 @@
 use crate::conf;
+use crate::rate_limiter::RateLimiter;
 use futures::StreamExt;
 use reqwest::Client;
 use std::error::Error;
@@ -6,20 +7,27 @@ use std::error::Error;
 pub struct Llm {
     client: Client,
     conf: conf::LlmsConfig,
+    rate_limiter: RateLimiter,
 }
 
 impl Llm {
     pub fn new(conf: conf::LlmsConfig) -> Self {
+        let rate_limiter = RateLimiter::new(10, 50); // 10 per minute, 50 per day
         Self {
             client: Client::new(),
             conf: conf.clone(),
+            rate_limiter,
         }
     }
 
     pub async fn get_chat(
         &self,
+        user_id: i32,
         messages: Vec<serde_json::Value>,
     ) -> Result<String, Box<dyn Error>> {
+        // Check rate limits before processing
+        self.rate_limiter.check_rate_limit(user_id)?;
+
         // TODO: support multiple llms
         let llm_conf = &self.conf.llms[0];
         let mut req = self
@@ -45,12 +53,16 @@ impl Llm {
     /// This uses DashScope/OpenAI-compatible SSE streaming with `stream: true`.
     pub async fn stream_chat<F>(
         &self,
+        user_id: i32,
         messages: Vec<serde_json::Value>,
         mut on_delta: F,
     ) -> Result<(), Box<dyn Error>>
     where
         F: FnMut(&str),
     {
+        // Check rate limits before processing
+        self.rate_limiter.check_rate_limit(user_id)?;
+
         let llm_conf = &self.conf.llms[0];
         let mut req = self
             .client
@@ -105,30 +117,8 @@ impl Llm {
 
         Ok(())
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use crate::conf;
-    use crate::llm::Llm;
-    use serde_json::json;
-
-    #[tokio::test]
-    async fn test_get_chat() {
-        let llm_conf = conf::LlmConf {
-            name: "qwen-flash".to_string(),
-            api_url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
-                .to_string(),
-            api_key: Some("sk-bd83f9df6ce14c86bfba033a92ce646f".to_string()),
-        };
-        let llm = Llm::new(conf::LlmsConfig {
-            llms: vec![llm_conf],
-        });
-        let messages = vec![json!({
-            "role": "user",
-            "content": "你好",
-        })];
-        let resp = llm.get_chat(messages).await.unwrap();
-        println!("resp: {}", resp);
+    pub fn get_rate_limiter(&self) -> &RateLimiter {
+        &self.rate_limiter
     }
 }

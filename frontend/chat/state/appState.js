@@ -43,7 +43,19 @@ class AppState {
         // Canvas particles
         /** @type {ContactParticle[] | null} */
         this.currentContactParticles = null;
+
+        // LLM state
+        this.isLLMGenerating = false;
     }
+    
+    setLLMGenerating(isGenerating) {
+        this.isLLMGenerating = isGenerating;
+    }
+
+    getLLMGenerating() {
+        return this.isLLMGenerating;
+    }
+
     
     setMousePosition(x, y) {
         this.mousex = x;

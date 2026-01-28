@@ -1,3 +1,4 @@
+import { appState } from '../state/appState.js';
 import { Message } from '../models/Message.js';
 import { Contact } from '../models/Contact.js';
 import { getHttpBaseUrl } from './config.js';
@@ -126,6 +127,7 @@ function applyBotPayload(payload, reason = 'unknown') {
     // Backend response format: { state: "Outputing"|"Finished", output: string, finished: boolean }
     const backendOutput = typeof payload?.output === 'string' ? payload.output : '';
     const isFinished = payload?.finished === true;
+    appState.setLLMGenerating(!isFinished);
 
     // If backend provides a messages array (future compatibility), use it
     if (Array.isArray(payload?.messages)) {

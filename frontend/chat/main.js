@@ -20,7 +20,7 @@ const detail_name = document.querySelector('#detail-name');
 const detail_id = document.querySelector('#detail-id');
 const detail_description = document.querySelector('#detail-description');
 const textarea = document.querySelector('.mid_panel_new_chat_enter');
-const send_btn = document.querySelector('.mid_panel_new_chat_send');
+const send_btn = document.querySelector('#send-btn');
 const attach_file_btn = document.querySelector('#attach-file-btn');
 const image_file_input = document.querySelector('#image-file-input');
 const mid_panel_new_chat = document.querySelector('.mid_panel_new_chat');
@@ -194,10 +194,28 @@ function set_right_panel_visibility(next_state) {
 }
 
 
+function set_chat_input_enabled() {
+    const isBot = appState.getSelectedUserId() === BOT_CONTACT_ID;
+    const isGenerating = appState.getLLMGenerating();
+    
+    // Disable input if we are chatting with bot and it's generating
+    const should_disable = isBot && isGenerating;
+    
+    send_btn.disabled = should_disable;
+    
+    if (should_disable) {
+        textarea.placeholder = 'Generating response...';
+    } else {
+        textarea.placeholder = 'enter something...';
+    }
+}
+
 async function UIsend_message() {
     const selected_userId = appState.getSelectedUserId();
+    if (selected_userId === BOT_CONTACT_ID && appState.getLLMGenerating()) {
+        return;
+    }
     if (selected_userId !== null && textarea.value !== ``) {
-        textarea.contentEditable = false;
         try {
             if (await sendMessage(selected_userId, textarea.value)) {
                 textarea.value = ``;
@@ -211,8 +229,6 @@ async function UIsend_message() {
             } else {
                 show_error('Send Failed', 'Unable to send message. Please check your connection and try again.');
             }
-        } finally {
-            textarea.contentEditable = true;
         }
     }
 }
@@ -649,7 +665,10 @@ set_right_panel_visibility(true);
 })();
 
 // Update message panel periodically
-setInterval(() => update_mid_panel(), 500);
+setInterval(() => {
+    update_mid_panel();
+    set_chat_input_enabled();
+}, 500);
 
 // Export for backward compatibility
 export { pfps, pfps_status, BOT_CONTACT_ID };

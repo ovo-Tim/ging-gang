@@ -93,8 +93,8 @@
 
         .mid_panel_new_chat_attach {
             margin: auto 5px;
-            width: 20px;
-            height: 20px;
+            width: 25px;
+            height: 25px;
             padding: 10px;
             border: none;
             border-radius: 999px;
@@ -110,10 +110,15 @@
             transition: transform 0.2s ease, opacity 0.2s ease;
         }
 
+        .mid_panel_new_chat_send:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
         .mid_panel_new_chat_send {
             margin: auto 0;
             width: 20px;
-            height: 20px;
+            height: 30px; /* Increased height */
             padding: 10px 18px;
             border: none;
             border-radius: 999px;
@@ -121,12 +126,10 @@
             color: #fff;
             font-size: 16px;
             font-weight: 600;
-            cursor: pointer;
-            z-index: 1100;
-            text-align: center;
-            transition: transform 0.2s ease, opacity 0.2s ease;
+            display: flex; /* Added for centering */
+            align-items: center; /* Added for vertical centering */
+            justify-content: center; /* Added for horizontal centering */
         }
-
         .clear-bot-history-btn {
             margin: 10px 5px 10px 10px;
             padding: 8px 16px;
@@ -1075,7 +1078,7 @@
             <textarea class="mid_panel_new_chat_enter" placeholder="enter something..." rows="1"
                 id="chat_enter"></textarea>
             <button id="attach-file-btn" class="mid_panel_new_chat_attach">+</button>
-            <div class="mid_panel_new_chat_send">></div>
+            <button id="send-btn" class="mid_panel_new_chat_send">></button>
             <input type="file" id="image-file-input" accept="image/*" style="display: none;" />
         </div>
     </div>

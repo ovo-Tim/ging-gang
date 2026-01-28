@@ -173,6 +173,9 @@ function applyBotPayload(payload, reason = 'unknown') {
         outputLen: backendOutput.length,
         isFinished,
     });
+    
+    // Notify UI that there is an update.
+    window.dispatchEvent(new Event('bot-message-update'));
 }
 
 export async function ensureBotInitialHistory() {

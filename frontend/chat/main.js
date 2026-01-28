@@ -123,8 +123,8 @@ initContactList({
     pending_tab_btn: document.querySelector('#pending-tab'),
     blocked_tab_btn: document.querySelector('#blocked-tab'),
     contacts_search: document.querySelector('#contacts-search')
-}, (contact) => {
-    display_contact_details(contact);
+}, async (contact) => {
+    await display_contact_details(contact);
 }, () => {
     // Callback to refresh contacts when friend requests are accepted/denied
     update_left_panel();
@@ -150,7 +150,7 @@ function update_detail(element, value, fallback) {
     }
 }
 
-function display_contact_details(contact) {
+async function display_contact_details(contact) {
     update_detail(detail_name, contact.name, 'Unknown contact');
     const id_value = contact.id !== undefined ? String(contact.id) : '';
     update_detail(detail_id, id_value, '—');
@@ -158,10 +158,16 @@ function display_contact_details(contact) {
     set_right_panel_visibility(true);
     // Add contact to lookup map
     appState.contacts_by_id.set(contact.id, contact);
-    if (contact.id != appState.getSelectedUserId()) {
-        update_mid_panel(true);
-    }
+
+    const isNewContact = contact.id !== appState.getSelectedUserId();
     appState.setSelectedUserId(contact.id);
+
+    if (isNewContact) {
+        await update_mid_panel(true);
+        await update_mid_panel();
+    } else if (contact.id === BOT_CONTACT_ID) {
+        await update_mid_panel();
+    }
 
     // Show clear history button only for bot contact
     if (clear_bot_history_btn) {
@@ -664,11 +670,21 @@ set_right_panel_visibility(true);
     }
 })();
 
-// Update message panel periodically
+// Update message panel periodically for non-bot chats
 setInterval(() => {
-    update_mid_panel();
+    if (appState.getSelectedUserId() !== BOT_CONTACT_ID) {
+        update_mid_panel();
+    }
     set_chat_input_enabled();
 }, 500);
+
+// Listen for bot updates and refresh the UI
+window.addEventListener('bot-message-update', () => {
+    if (appState.getSelectedUserId() === BOT_CONTACT_ID) {
+        update_mid_panel();
+        set_chat_input_enabled();
+    }
+});
 
 // Export for backward compatibility
 export { pfps, pfps_status, BOT_CONTACT_ID };

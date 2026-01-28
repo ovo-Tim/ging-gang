@@ -1,6 +1,7 @@
 use axum::{
     Router,
     body::Body,
+    extract::connect_info::ConnectInfo,
     http::{self, Request, StatusCode},
 };
 use backend::router;
@@ -8,6 +9,7 @@ use backend::state;
 use http::HeaderValue;
 use http_body_util::BodyExt;
 use serde_json::json;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use tower::ServiceExt;
 use tracing::Level;
@@ -31,7 +33,16 @@ pub async fn setup_test_app() -> (Router, Arc<state::State>) {
         state: backend_state.clone(),
     };
 
-    let router = router::init(&backend).await;
+    let router = router::init(&backend)
+        .await
+        // Add a mock connect info layer for testing rate limiting
+        .layer(axum::middleware::from_fn(
+            |mut req: Request<Body>, next: axum::middleware::Next| async {
+                req.extensions_mut()
+                    .insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 3000))));
+                next.run(req).await
+            },
+        ));
 
     (router, backend_state)
 }

@@ -146,6 +146,74 @@ impl std::fmt::Display for RateLimitError {
 
 impl std::error::Error for RateLimitError {}
 
+/// IP-based rate limiter for registration and other pre-authentication endpoints
+pub struct IpRateLimiter {
+    ip_usage: DashMap<String, UserUsage>,
+    max_per_minute: usize,
+    max_per_day: usize,
+    minute_window: Duration,
+}
+
+impl IpRateLimiter {
+    pub fn new(max_per_minute: usize, max_per_day: usize) -> Self {
+        Self {
+            ip_usage: DashMap::new(),
+            max_per_minute,
+            max_per_day,
+            minute_window: Duration::from_secs(60),
+        }
+    }
+
+    pub fn check_rate_limit(&self, ip_address: &str) -> Result<(), RateLimitError> {
+        let now_utc = Utc::now();
+
+        let mut ip_usage = self
+            .ip_usage
+            .entry(ip_address.to_string())
+            .or_insert_with(UserUsage::new);
+
+        // Reset counters if window expired (O(1) operation)
+        ip_usage.reset_minute_if_needed(now_utc, self.minute_window);
+        ip_usage.reset_day_if_needed(now_utc);
+
+        // Check limits
+        if ip_usage.minute_count >= self.max_per_minute {
+            return Err(RateLimitError::MinuteLimitExceeded {
+                limit: self.max_per_minute,
+            });
+        }
+
+        if ip_usage.day_count >= self.max_per_day {
+            return Err(RateLimitError::DayLimitExceeded {
+                limit: self.max_per_day,
+            });
+        }
+
+        // Increment counters
+        ip_usage.minute_count += 1;
+        ip_usage.day_count += 1;
+
+        Ok(())
+    }
+
+    pub fn get_remaining_requests(&self, ip_address: &str) -> (usize, usize) {
+        let now_utc = Utc::now();
+
+        let mut ip_usage = self
+            .ip_usage
+            .entry(ip_address.to_string())
+            .or_insert_with(UserUsage::new);
+
+        ip_usage.reset_minute_if_needed(now_utc, self.minute_window);
+        ip_usage.reset_day_if_needed(now_utc);
+
+        let remaining_minute = self.max_per_minute.saturating_sub(ip_usage.minute_count);
+        let remaining_day = self.max_per_day.saturating_sub(ip_usage.day_count);
+
+        (remaining_minute, remaining_day)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

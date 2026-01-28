@@ -8,13 +8,14 @@ use crate::traits::db_traits::DBTraits;
 use axum::extract::Query;
 use axum::{
     Json,
-    extract::{Multipart, Path, State},
+    extract::{ConnectInfo, Multipart, Path, State},
     http::{StatusCode, header},
     response::IntoResponse,
 };
 use axum_login::AuthSession;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use tracing::warn;
 
@@ -68,9 +69,23 @@ pub struct SetCustomizedDescriptionRequest {
 }
 
 pub async fn sign_up(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     State(state): State<Arc<state::State>>,
     Json(create_user): Json<CreateUser>,
-) -> Json<Value> {
+) -> impl IntoResponse {
+    // Check rate limit based on IP address
+    let ip_address = addr.ip().to_string();
+    match state.registration_rate_limiter.check_rate_limit(&ip_address) {
+        Ok(_) => {},
+        Err(e) => {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({"error": e.to_string()})),
+            )
+                .into_response();
+        }
+    }
+
     let user = state
         .db
         .create_user(
@@ -91,7 +106,7 @@ pub async fn sign_up(
             })
         }
     };
-    Json(res)
+    (StatusCode::OK, Json(res)).into_response()
 }
 
 #[derive(Deserialize)]

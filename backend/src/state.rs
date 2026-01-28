@@ -3,6 +3,7 @@ use crate::conf::Config;
 use crate::db::Db;
 use crate::embedding::EmbeddingModel;
 use crate::llm::Llm;
+use crate::rate_limiter::IpRateLimiter;
 use crate::traits::db_traits::DBTraits;
 use axum_login::{AuthnBackend, UserId};
 use serde::Serialize;
@@ -30,6 +31,7 @@ pub struct State {
     pub embedding_model: EmbeddingModel,
     pub active_users: Arc<RwLock<HashMap<i32, mpsc::UnboundedSender<WsEvent>>>>,
     pub user_description_streams: Arc<Mutex<HashMap<i32, UserDescriptionStreamState>>>,
+    pub registration_rate_limiter: Arc<IpRateLimiter>,
 }
 
 impl State {
@@ -39,6 +41,8 @@ impl State {
         db.init().await?;
         let llm = Llm::new(conf.llms_config.clone());
         let embedding_model = EmbeddingModel::new(conf.embedding_model_config.clone());
+        // Rate limit registration: 3 attempts per minute, 10 per day per IP
+        let registration_rate_limiter = Arc::new(IpRateLimiter::new(3, 10));
         Ok(Self {
             config: conf,
             db,
@@ -46,6 +50,7 @@ impl State {
             embedding_model,
             active_users: Arc::new(RwLock::new(HashMap::new())),
             user_description_streams: Arc::new(Mutex::new(HashMap::new())),
+            registration_rate_limiter,
         })
     }
 }

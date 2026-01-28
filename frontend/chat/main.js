@@ -313,6 +313,7 @@ logout_btn?.addEventListener('click', async () => {
             credentials: 'include',
             cache: 'no-store'
         });
+        clearBotHistory(); // Clear bot chat history cookie
         // Redirect to login page regardless of response status
         window.location.href = '/login/';
     } catch (error) {

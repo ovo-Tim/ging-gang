@@ -16,8 +16,10 @@ services:
       context: .
       dockerfile: docker/backend.Dockerfile
     depends_on:
-      - db
-      - tei-embedding
+      db:
+        condition: service_healthy  # 关键：等待 db 变为健康状态
+      tei-embedding:
+        condition: service_started
     volumes:
       # Mount config so you can edit it without rebuilding
       - ./backend/conf.toml:/app/conf.toml
@@ -27,20 +29,26 @@ services:
 
   # --- Database ---
   db:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: ggg
       POSTGRES_PASSWORD: pass
-      POSTGRES_DB: test_db  # Matches your conf.toml
+      POSTGRES_DB: ggg_db  # Matches your conf.toml
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ggg -d ggg_db"]
+      interval: 5s   # 每5秒检查一次
+      timeout: 5s    # 超时时间
+      retries: 5     # 重试次数
+      start_period: 10s # 容器启动后多久开始检查（给初始化留出缓冲时间）
     restart: unless-stopped
 
   # --- AI Embedding (CPU Mode) ---
   tei-embedding:
     # Use the CPU-specific image for better performance on non-GPU hosts
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.5
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-latest
     # --auto-truncate is vital. 
     # removed --max-batch-tokens to let it auto-tune for CPU
     command: --model-id Qwen/Qwen3-Embedding-0.6B --auto-truncate

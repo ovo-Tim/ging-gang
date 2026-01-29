@@ -1,8 +1,8 @@
 [db_config]
-conn_conf = "host=db dbname=test_db user=ggg password=pass"
+conn_conf = "host=db dbname=ggg_db user=ggg password=pass"
 
 [session_db_config]
-conn_conf = "host=db dbname=test_db user=ggg password=pass"
+conn_conf = "host=db dbname=ggg_db user=ggg password=pass"
 
 [embedding_model_config]
 api_url = "http://tei-embedding:80"

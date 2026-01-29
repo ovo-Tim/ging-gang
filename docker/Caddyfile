@@ -1,0 +1,48 @@
+# Listen on port 3000 (HTTP)
+:3000 {
+    encode gzip
+
+    # Define all API routes based on your Rust Router
+    @backend_routes {
+        # Core Auth & User
+        path /signup /login /logout /me
+        path /user/description /user/customized_description
+        
+        # Chat & Messages
+        path /chat /chat/send_text /chat/send_image
+        path /chat/history /chat/mark_read /chat/unread_summary
+        path /chat/image/*
+        
+        # Profile Pictures
+        path /pfp /pfp/default
+        path /pfp/*
+        
+        # Friends & Social
+        path /friends /friends/pending /friends/sent_pending
+        path /friends/request /friends/accept /friends/deny
+        path /friends/block /friends/unblock
+        path /friends/blocked /friends/blocked_by
+        path /friends/similar
+        
+        # Websocket
+        path /msg_handle_ws
+        
+        # Root Health Check (Rust "/" route)
+        # We map /api-status to the backend root to avoid conflict with frontend index.html
+        path /api-status
+    }
+
+    # Proxy API requests to the backend container
+    reverse_proxy @backend_routes backend:3000 {
+        header_up Host {host}
+        header_up X-Real-IP {remote}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    # Serve the Frontend files for everything else
+    root * /srv
+    file_server
+
+    # Fallback to index.html for Single Page Application handling
+    try_files {path} /index.html
+}

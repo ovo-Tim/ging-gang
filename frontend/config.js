@@ -6,7 +6,7 @@
  */
 const SERVER_CONFIG = {
     // Localhost for development
-    host: '127.0.0.1',
+    host: window.location.hostname,
     
     // Uncomment to use a different host (e.g., for network testing)
     // host: '172.16.3.193',

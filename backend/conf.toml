@@ -1,11 +1,11 @@
 [db_config]
-conn_conf = "host=localhost dbname=test_db user=ggg"
+conn_conf = "host=db dbname=test_db user=ggg password=pass"
 
 [session_db_config]
-conn_conf = "host=localhost dbname=test_db user=ggg"
+conn_conf = "host=db dbname=test_db user=ggg password=pass"
 
 [embedding_model_config]
-api_url = "127.0.0.1:8080"
+api_url = "http://tei-embedding:80"
 
 [llms_config]
 llms = [

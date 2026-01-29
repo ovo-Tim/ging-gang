@@ -1,0 +1,63 @@
+services:
+  # --- Frontend (Caddy) ---
+  # This is the ONLY port exposed to the host machine
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # --- Backend (Rust) ---
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    depends_on:
+      - db
+      - tei-embedding
+    environment:
+      # Internal Docker connection to DB
+      - DATABASE_URL=postgres://ggg:pass@db:5432/ggg_db
+      # Internal Docker connection to TEI
+      - EMBEDDING_API_URL=http://tei-embedding:80
+    volumes:
+      - ./backend/conf.toml:/app/conf.toml
+    # No ports exposed to host, only internal network
+    restart: unless-stopped
+
+  # --- Database (Postgres + pgvector) ---
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ggg
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: ggg_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql
+    restart: unless-stopped
+
+  # --- AI Embedding (GPU Enabled) ---
+  tei-embedding:
+    image: ghcr.io/huggingface/text-embeddings-inference:1.5
+    # --auto-truncate is critical for stability
+    command: --model-id Qwen/Qwen3-Embedding-0.6B --auto-truncate
+    volumes:
+      - tei_data:/data
+    # NVIDIA GPU Configuration
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  tei_data:

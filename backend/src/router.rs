@@ -13,11 +13,11 @@ use tower_http::cors::CorsLayer;
 /// Init router
 pub async fn init(backend: &Backend) -> Router {
     // Set up CORS layer
-    let frontend_origin = HeaderValue::from_static("http://127.0.0.1:5500");
+    // let frontend_origin = HeaderValue::from_static("http://127.0.0.1:5500");
 
     let cors_layer = CorsLayer::new()
         // For credentialed requests, the origin must be explicit, not `*`
-        .allow_origin(frontend_origin)
+        // .allow_origin(frontend_origin)
         .allow_methods(vec![Method::GET, Method::POST, Method::OPTIONS])
         // With credentials, we cannot use wildcard headers; list what the frontend sends.
         .allow_headers(vec![

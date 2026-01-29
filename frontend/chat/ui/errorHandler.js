@@ -25,7 +25,7 @@ export function initErrorHandler(elements) {
     error_login.addEventListener('click', () => {
         if (current_error_type === 'auth') {
             hide_error();
-            window.location.href = '/login/';
+            window.location.href = 'login/';
         } else if (current_error_type === 'connection') {
             // Cancel button for connection errors
             hide_error();

@@ -12,7 +12,7 @@ async function checkAuth() {
             const data = await response.json();
             if (data && data.user) {
                 // User is logged in, redirect to chat
-                window.location.href = '/chat/';
+                window.location.href = 'chat/';
                 return;
             }
         }
@@ -29,8 +29,8 @@ function showAuthOptions() {
     if (!content) return;
 
     content.innerHTML = `
-        <a href="/login/" class="btn btn-primary"><span>Login</span></a>
-        <a href="/signup/" class="btn btn-secondary"><span>Sign Up</span></a>
+        <a href="login/" class="btn btn-primary"><span>Login</span></a>
+        <a href="signup/" class="btn btn-secondary"><span>Sign Up</span></a>
     `;
 }
 

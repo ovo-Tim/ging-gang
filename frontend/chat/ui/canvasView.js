@@ -1,9 +1,9 @@
-import { appState } from '../state/appState.js';
-import { PreviewCamera } from '../utils/camera.js';
-import { searchNewContacts, getPendingContactIds, addToPending } from '../api/contacts.js';
-import { profilePictures as pfps, profilePictureStatus as pfps_status } from '../models/profilePictures.js';
-import { Contact } from '../models/Contact.js';
-import { show_error } from './errorHandler.js';
+import { appState } from '/chat/state/appState.js';
+import { PreviewCamera } from '/chat/utils/camera.js';
+import { searchNewContacts, getPendingContactIds, addToPending } from '/chat/api/contacts.js';
+import { profilePictures as pfps, profilePictureStatus as pfps_status } from '/chat/models/profilePictures.js';
+import { Contact } from '/chat/models/Contact.js';
+import { show_error } from '/chat/ui/errorHandler.js';
 
 export class ContactParticle {
     /**

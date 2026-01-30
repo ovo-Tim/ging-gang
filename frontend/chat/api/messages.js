@@ -1,7 +1,7 @@
-import { Message } from '../models/Message.js';
-import { BOT_CONTACT_ID, openAiHistoryToMessages, sendToBot, getBotHistory, getBotState, ensureBotInitialHistory, startBotPolling } from './bot.js';
-import { SERVER_CONFIG, DEBUGGING } from './config.js';
-import { ensureWebSocket, getWsMessagesByContact, getWsLoadedContactIds, setSelfId, getSelfId } from './websocket.js';
+import { Message } from '/chat/models/Message.js';
+import { BOT_CONTACT_ID, openAiHistoryToMessages, sendToBot, getBotHistory, getBotState, ensureBotInitialHistory, startBotPolling } from '/chat/api/bot.js';
+import { SERVER_CONFIG, DEBUGGING } from '/chat/api/config.js';
+import { ensureWebSocket, getWsMessagesByContact, getWsLoadedContactIds, setSelfId, getSelfId } from '/chat/api/websocket.js';
 
 // Mock environment for debugging
 class SimEnviron {

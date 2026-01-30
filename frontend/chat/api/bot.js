@@ -1,7 +1,7 @@
-import { appState } from '../state/appState.js';
-import { Message } from '../models/Message.js';
-import { Contact } from '../models/Contact.js';
-import { getHttpBaseUrl } from './config.js';
+import { appState } from '/chat/state/appState.js';
+import { Message } from '/chat/models/Message.js';
+import { Contact } from '/chat/models/Contact.js';
+import { getHttpBaseUrl } from '/chat/api/config.js';
 
 // Special LLM chatbot contact (shown like a friend)
 export const BOT_CONTACT_ID = -42;
@@ -11,7 +11,7 @@ export const BOT_CONTACT = {
     id: BOT_CONTACT_ID,
     name: 'Profile Buddy',
     description: 'Guides you to capture your vibe.',
-    pfp_url: '../data/10.png'
+    pfp_url: '/data/10.png'
 };
 
 function setCookie(name, value, days = 7) {

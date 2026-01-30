@@ -1,15 +1,15 @@
 // Main entry point - coordinates all modules
 
-import { appState } from './state/appState.js';
-import { profilePictures as pfps, profilePictureStatus as pfps_status } from './models/profilePictures.js';
-import { BOT_CONTACT_ID, clearBotHistory } from './api/bot.js';
-import { getContacts } from './api/contacts.js';
-import { sendMessage, initSelfId, sendImage } from './api/messages.js';
-import { setSelfId } from './api/websocket.js';
-import { uploadPfp } from './api/pfp.js';
-import { initErrorHandler, show_error, handle_auth_error, handle_connection_error } from './ui/errorHandler.js';
-import { initContactList, render_contact_list, set_active_contacts_view } from './ui/contactList.js';
-import { initMessagePanel, update_mid_panel, scroll_to_bottom } from './ui/messagePanel.js';
+import { appState } from '/chat/state/appState.js';
+import { profilePictures as pfps, profilePictureStatus as pfps_status } from '/chat/models/profilePictures.js';
+import { BOT_CONTACT_ID, clearBotHistory } from '/chat/api/bot.js';
+import { getContacts } from '/chat/api/contacts.js';
+import { sendMessage, initSelfId, sendImage } from '/chat/api/messages.js';
+import { setSelfId } from '/chat/api/websocket.js';
+import { uploadPfp } from '/chat/api/pfp.js';
+import { initErrorHandler, show_error, handle_auth_error, handle_connection_error } from '/chat/ui/errorHandler.js';
+import { initContactList, render_contact_list, set_active_contacts_view } from '/chat/ui/contactList.js';
+import { initMessagePanel, update_mid_panel, scroll_to_bottom } from '/chat/ui/messagePanel.js';
 
 // DOM element references
 const left_panel = document.querySelector('.left_panel');

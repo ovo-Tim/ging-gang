@@ -1,8 +1,8 @@
-import { appState } from '../state/appState.js';
-import { format_time_elapsed } from '../utils/timeFormatter.js';
-import { getMessages } from '../api/messages.js';
-import { getSelfId } from '../api/websocket.js';
-import { SERVER_CONFIG } from '../api/config.js';
+import { appState } from '/chat/state/appState.js';
+import { format_time_elapsed } from '/chat/utils/timeFormatter.js';
+import { getMessages } from '/chat/api/messages.js';
+import { getSelfId } from '/chat/api/websocket.js';
+import { SERVER_CONFIG } from '/chat/api/config.js';
 
 // Export getSelfId for use in main.js if needed
 export { getSelfId };

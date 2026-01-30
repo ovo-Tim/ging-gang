@@ -1,6 +1,6 @@
-import { Contact } from '../models/Contact.js';
-import { BOT_CONTACT_ID, BOT_CONTACT, getBotContact } from './bot.js';
-import { fetchApi, DEBUGGING, DEBUGGING2, SERVER_CONFIG } from './config.js';
+import { Contact } from '/chat/models/Contact.js';
+import { BOT_CONTACT_ID, BOT_CONTACT, getBotContact } from '/chat/api/bot.js';
+import { fetchApi, DEBUGGING, DEBUGGING2, SERVER_CONFIG } from '/chat/api/config.js';
 
 
 // Mock data for debugging
@@ -40,7 +40,7 @@ const mockContacts = [
 function random_pfp() {
     if (Math.random() < 0.3)
         return null;
-    return `../data/${Math.trunc(6 + Math.random() * 5)}.png`;
+    return `/data/${Math.trunc(6 + Math.random() * 5)}.png`;
 }
 
 const generateRandomString = (/** @type {number} */ length) => String.fromCharCode(...new Array(length).fill().map(() => 97 + Math.trunc(Math.random() * 26)));

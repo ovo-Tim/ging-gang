@@ -302,7 +302,7 @@ textarea.addEventListener(`keydown`, (e) => {
 
 // Navigate to find friends page
 find_friends_btn.addEventListener('click', () => {
-    window.location.href = 'find/';
+    window.location.href = '/find/';
 });
 
 // Logout functionality
@@ -315,11 +315,11 @@ logout_btn?.addEventListener('click', async () => {
         });
         clearBotHistory(); // Clear bot chat history cookie
         // Redirect to login page regardless of response status
-        window.location.href = 'login/';
+        window.location.href = '/login/';
     } catch (error) {
         console.error('Logout error:', error);
         // Still redirect to login page even if request fails
-        window.location.href = 'login/';
+        window.location.href = '/login/';
     }
 });
 

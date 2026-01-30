@@ -151,7 +151,7 @@
         </form>
         <div style="margin-top: 24px; text-align: center;">
             <span style="color: #bbb; font-size: 14px;">Already have an account? </span>
-            <a href="login/" style="color: #667eea; text-decoration: none; font-weight: 600;">Log in</a>
+            <a href="/login/" style="color: #667eea; text-decoration: none; font-weight: 600;">Log in</a>
         </div>
     </div>
 
@@ -188,7 +188,7 @@
                 if (response.ok) {
                     // Redirect to login page
                     alert('Registration successful! Please log in.');
-                    window.location.href = 'login/';
+                    window.location.href = '/login/';
                 } else {
                     let errorText = '';
                     try {

@@ -80,7 +80,7 @@ settings_toggle_btn.addEventListener('click', () => {
 });
 
 chat_toggle_btn.addEventListener('click', () => {
-    window.location.href = 'chat/';
+    window.location.href = '/chat/';
 });
 
 // Initialize on load

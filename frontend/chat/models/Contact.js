@@ -1,4 +1,4 @@
-import { profilePictures, profilePictureStatus } from './profilePictures.js';
+import { profilePictures, profilePictureStatus } from '/chat/models/profilePictures.js';
 
 // Get server config from global variable (set by config.js)
 const SERVER_CONFIG = window.SERVER_CONFIG;

@@ -1,8 +1,8 @@
-import { appState } from '../state/appState.js';
-import { SERVER_CONFIG } from '../api/config.js';
-import { acceptFriendRequest, denyFriendRequest, getSentPendingContactIds, blockUser, unblockUser } from '../api/contacts.js';
-import { show_error, handle_auth_error } from './errorHandler.js';
-import { BOT_CONTACT_ID } from '../api/bot.js';
+import { appState } from '/chat/state/appState.js';
+import { SERVER_CONFIG } from '/chat/api/config.js';
+import { acceptFriendRequest, denyFriendRequest, getSentPendingContactIds, blockUser, unblockUser } from '/chat/api/contacts.js';
+import { show_error, handle_auth_error } from '/chat/ui/errorHandler.js';
+import { BOT_CONTACT_ID } from '/chat/api/bot.js';
 
 let contact_list, friends_tab_btn, pending_tab_btn, blocked_tab_btn, contacts_search;
 let onContactSelect = null;

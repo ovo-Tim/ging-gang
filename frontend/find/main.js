@@ -1,12 +1,12 @@
 // Main entry point for Find Friends page
 
-import { appState } from '../chat/state/appState.js';
-import { initSelfId } from '../chat/api/messages.js';
-import { setSelfId } from '../chat/api/websocket.js';
-import { getContacts } from '../chat/api/contacts.js';
-import { initErrorHandler, show_error, handle_auth_error, handle_connection_error } from '../chat/ui/errorHandler.js';
-import { initCanvasView, search_new_return_map, startCanvasAnimation } from '../chat/ui/canvasView.js';
-import { initSearchSettings, toggle_settings_panel, update_settings_panel_visibility } from '../chat/ui/searchSettings.js';
+import { appState } from '/chat/state/appState.js';
+import { initSelfId } from '/chat/api/messages.js';
+import { setSelfId } from '/chat/api/websocket.js';
+import { getContacts } from '/chat/api/contacts.js';
+import { initErrorHandler, show_error, handle_auth_error, handle_connection_error } from '/chat/ui/errorHandler.js';
+import { initCanvasView, search_new_return_map, startCanvasAnimation } from '/chat/ui/canvasView.js';
+import { initSearchSettings, toggle_settings_panel, update_settings_panel_visibility } from '/chat/ui/searchSettings.js';
 
 // DOM element references
 const find_canvas = document.querySelector('#find_canvas');

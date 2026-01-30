@@ -1,4 +1,4 @@
-import { SERVER_CONFIG } from './config.js';
+import { SERVER_CONFIG } from '/chat/api/config.js';
 
 /**
  * Upload/edit the current user's profile picture

@@ -1,4 +1,4 @@
-import { appState } from '../state/appState.js';
+import { appState } from '/chat/state/appState.js';
 
 let search_settings_panel, main_weight_slider, personality_weight_slider, hobbies_weight_slider, profession_weight_slider;
 let main_weight_value, personality_weight_value, hobbies_weight_value, profession_weight_value;

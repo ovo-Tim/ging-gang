@@ -1,5 +1,5 @@
-import { Message } from '../models/Message.js';
-import { getWsUrl } from './config.js';
+import { Message } from '/chat/models/Message.js';
+import { getWsUrl } from '/chat/api/config.js';
 
 /** @type {WebSocket | null} */
 let wsClient = null;
